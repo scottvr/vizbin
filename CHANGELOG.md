@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+- **Python 3.9 support** (EOL since October 2025). `requires-python` is now
+  `>=3.10`; CI no longer tests 3.9, which GitHub's Ubuntu 26.04 runners no longer
+  provide. Users on 3.9 can stay on vizbin 0.6.0.
+
 ## [0.6.0] - 2026-08-24
 
 ### Added

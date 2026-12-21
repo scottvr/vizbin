@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Callable, Union
+from typing import Callable
 
 from vizbin.canvas import ENTROPY_CMAP, Raster, cmap_channels
 
@@ -93,8 +93,7 @@ _CLASS_TABLE = bytes(_byte_class(i) for i in range(256))
 
 # Channels come from either bytes.translate (-> bytes) or bytearray.translate
 # (-> bytearray), so accept both. Extended-slice assignment handles either.
-# Union[...] (not `bytes | bytearray`) so the runtime alias is valid on 3.9.
-_Bytes = Union[bytes, bytearray]
+_Bytes = bytes | bytearray
 
 
 def _interleave_gray(channel: _Bytes) -> bytearray:
@@ -142,14 +141,14 @@ def _t_xor(data: bytes, opts: dict) -> _Bytes:
     if k >= n:
         return data  # nothing to xor against; pass the bytes through
     prev = bytes(k) + data[:-k]
-    return bytes(a ^ b for a, b in zip(data, prev))
+    return bytes(a ^ b for a, b in zip(data, prev, strict=False))
 
 
 def _t_delta(data: bytes, opts: dict) -> _Bytes:
     if not data:
         return b""
     prev = b"\x00" + data[:-1]
-    return bytes(x - y if x >= y else y - x for x, y in zip(data, prev))
+    return bytes(x - y if x >= y else y - x for x, y in zip(data, prev, strict=False))
 
 
 def _t_bitplane(data: bytes, opts: dict) -> _Bytes:

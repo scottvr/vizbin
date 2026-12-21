@@ -90,7 +90,7 @@ def _col_ints(cols: list[bytes], lo: int, width: int, n_rec: int, endian: str) -
 
 def _counter_fit(vals: list[int]):
     """Return (nondec_fraction, median_abs_delta) for a candidate int sequence."""
-    pairs = list(zip(vals, vals[1:]))
+    pairs = list(zip(vals, vals[1:], strict=False))
     nondec = sum(1 for a, b in pairs if b >= a) / len(pairs)
     deltas = sorted(abs(b - a) for a, b in pairs)
     med = deltas[len(deltas) // 2]
@@ -275,7 +275,7 @@ def _autocorr(sample: bytes, lag: int) -> float:
     n = len(sample) - lag
     if n <= 0:
         return 0.0
-    return sum(x == y for x, y in zip(sample, sample[lag:])) / n
+    return sum(x == y for x, y in zip(sample, sample[lag:], strict=False)) / n
 
 
 def _marker_stride(sample: bytes, cap: int):
@@ -420,7 +420,7 @@ def to_json(stride: int, why: str, fields: list[Field], n_rec: int,
             {"name": name, "offset": f.offset, "size": f.size, "kind": f.kind,
              "confidence": f.confidence, "evidence": f.evidence,
              **({"detail": f.detail} if f.detail else {})}
-            for f, name in zip(fields, names)
+            for f, name in zip(fields, names, strict=False)
         ],
     }, indent=2)
 
@@ -429,7 +429,7 @@ def to_kaitai(stride: int, fields: list[Field], meta_id: str = "record") -> str:
     """A Kaitai Struct (.ksy) stub for one record."""
     names = _field_names(fields)
     lines = ["meta:", f"  id: {_sanitize_id(meta_id)}", "seq:"]
-    for f, name in zip(fields, names):
+    for f, name in zip(fields, names, strict=False):
         lines.append(f"  - id: {name}")
         value = f.detail.get("value")
         if f.kind in ("magic", "const") and value:
@@ -456,7 +456,7 @@ def to_struct(fields: list[Field]) -> str:
     intcode = {2: "H", 4: "I", 8: "Q"}
     names = _field_names(fields)
     codes, fieldnames = [], []
-    for f, name in zip(fields, names):
+    for f, name in zip(fields, names, strict=False):
         if f.kind == "counter" and f.size in intcode:
             codes.append(intcode[f.size])
             fieldnames.append(name)

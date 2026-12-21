@@ -187,7 +187,7 @@ def _row_coherence(data: bytes, width: int, *, max_pairs: int = 96) -> float:
         b = data[(i + 1) * width:(i + 2) * width]
         # mean absolute difference across the row
         diff = 0
-        for x, y in zip(a, b):
+        for x, y in zip(a, b, strict=False):
             diff += x - y if x > y else y - x
         total += 1.0 - (diff / (width * 255.0))
         count += 1

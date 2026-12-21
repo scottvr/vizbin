@@ -56,4 +56,4 @@
     *   **Wildcard: Sonification**: Maps raw bytes/entropy directly into a pure-stdlib WAV audio file. Periodicity becomes immediately audible to the human ear.
 
 #### **Slide 11: Setup & Commands Cheat Sheet**
-*   **Focus**: Show how easy it is to spin up. Highlight that it requires Python 3.9+ with zero external setup. Provide a quick reference cheat sheet for the main commands (`render`, `suggest`, `contact`, `animate`, `inspect`, `bmp`/`unbmp`).
+*   **Focus**: Show how easy it is to spin up. Highlight that it requires Python 3.10+ with zero external setup. Provide a quick reference cheat sheet for the main commands (`render`, `suggest`, `contact`, `animate`, `inspect`, `bmp`/`unbmp`).
