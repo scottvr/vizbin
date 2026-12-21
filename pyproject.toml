@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "vizbin"
 description = "Format-agnostic binary visualization: turn arbitrary byte streams into images to expose hidden structure."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "scottvr", email = "scottvr@gmail.com" }]
 keywords = ["binary", "visualization", "reverse-engineering", "forensics", "bmp", "entropy"]
@@ -21,7 +21,6 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Visualization",
     "Topic :: Utilities",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -66,7 +65,7 @@ filterwarnings = ["error"]
 [tool.ruff]
 # Match the project's hand-formatting; lint only, no autoformatter.
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
@@ -79,7 +78,7 @@ select = ["E4", "E7", "E9", "F", "B"]
 
 [tool.mypy]
 # mypy's assumed stdlib/syntax version; matches the requires-python floor.
-python_version = "3.10"
+python_version = "3.11"
 files = ["src"]
 warn_unused_configs = true
 warn_redundant_casts = true

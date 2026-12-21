@@ -51,7 +51,7 @@ for new backward-compatible features, **PATCH** for fixes.
    git push origin vX.Y.Z
    ```
 7. The **Publish to PyPI** workflow runs and, before uploading, enforces every gate:
-   - full test matrix (Python 3.10–3.14) passes;
+   - full test matrix (Python 3.11–3.14) passes;
    - the tagged commit is an ancestor of `origin/main`;
    - `tag == vX.Y.Z == __version__ == (vizbin --version) == built dist metadata`;
    - `twine check` passes.

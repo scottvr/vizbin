@@ -54,7 +54,7 @@ pip install -e .            # console script: vizbin
 python -m vizbin --help
 ```
 
-Requires Python 3.10+.
+Requires Python 3.11+.
 
 ## Commands
 
