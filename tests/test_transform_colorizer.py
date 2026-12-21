@@ -16,7 +16,7 @@ def test_registries_are_populated():
 
 def test_every_1to1_mode_names_valid_transform_and_colorizer():
     for name, proj in P.PROJECTIONS.items():
-        if name == "raw-rgb":  # bespoke 3:1 packing, outside the model
+        if proj.bpp != 1:  # bespoke packing (raw-rgb 3:1, s16 2:1), outside the model
             assert proj.transform is None and proj.colorizer is None
             continue
         assert proj.transform in P.TRANSFORMS, name
@@ -28,7 +28,7 @@ def test_compose_reproduces_named_modes():
     # registered builder exactly, for every 1:1 mode and a couple of opts.
     opts = {"k": 3, "plane": 2, "window": 16}
     for name, proj in P.PROJECTIONS.items():
-        if name == "raw-rgb":
+        if proj.bpp != 1:
             continue
         hand = P.compose(proj.transform, proj.colorizer)
         got_rgb, got_n = hand(_DATA, opts)

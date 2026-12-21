@@ -441,6 +441,12 @@ mystery.bin:  13120 bytes
     0x00002800      2880  text       entropy 2.00
 ```
 
+Region kinds are `text`, `sparse`, `binary`, `code`, `compressed`, and
+`pcm16le`/`pcm16be`: high byte-entropy that is nonetheless **smooth read as
+16-bit samples** (one byte of each pair changes slowly, the other looks random),
+which is how raw audio and other sampled waveforms look. Without that check they
+pass for code or compressed data; render them with `-m s16le` to see the signal.
+
 `--json` emits one object per line (JSONL) with a fixed-length `entropy_profile`
 vector plus the `byte_classes` fractions — a ready-made feature vector for
 clustering / triage / anomaly-detection across thousands of files in the
@@ -516,6 +522,7 @@ vizbin render IMG_0001.BMP -m raw-rgb --width <w> --offset 54   # skip the 54-by
 | `bitplane`  | 1 | a single bit across all bytes (`--plane 0..7`) |
 | `nibble`    | 1 | high nibble -> red, low nibble -> green |
 | `text`      | 1 cell | printable ASCII as glyphs, non-text bytes as class tiles |
+| `s16le` / `s16be` | 2 | signed 16-bit samples (audio, waveforms): -32768 black, 0 gray, 32767 white |
 
 ### text mode
 

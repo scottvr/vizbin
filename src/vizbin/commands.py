@@ -540,9 +540,11 @@ def _mode_readout(mode: str, path: str, offset: int, base: int, opts: dict) -> s
         back = 1
     elif mode == "raw-rgb":
         back = 2
+    elif mode in ("s16le", "s16be"):
+        back = 1
     else:
         back = 0
-    fwd = 2 if mode == "raw-rgb" else 0
+    fwd = 2 if mode == "raw-rgb" else 1 if mode in ("s16le", "s16be") else 0
 
     start = max(0, offset - back)
     buf = load_region(path, start, (offset - start) + fwd + 1)
@@ -603,6 +605,16 @@ def _mode_readout(mode: str, path: str, offset: int, base: int, opts: dict) -> s
             return f"in the trailing bytes (incomplete pixel {p})"
         return (f"pixel {p} -> R@{ro}=0x{r:02x} G@{ro + 1}=0x{g:02x} "
                 f"B@{ro + 2}=0x{bl:02x}" + _ascii_gloss([r, g, bl]))
+    if mode in ("s16le", "s16be"):
+        p = j // 2
+        so = base + 2 * p
+        lo_b, hi_b = at(so), at(so + 1)
+        if lo_b is None or hi_b is None:
+            return f"in the trailing byte (incomplete sample {p})"
+        if mode == "s16be":
+            lo_b, hi_b = hi_b, lo_b
+        v = (hi_b << 8 | lo_b) - (0x10000 if hi_b & 0x80 else 0)
+        return f"sample {p} @{so} = {v} -> gray {hi_b ^ 0x80}"
     return None
 
 

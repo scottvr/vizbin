@@ -16,6 +16,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   text (tags, fixed-width names). `-w` is no longer required when using `--as`.
 - **`find`** -- `vizbin find FILE PATTERN...` lists every offset where each
   pattern occurs (`--hex` for byte patterns, `--max` to cap the list).
+- **16-bit sample modes** -- `-m s16le` / `-m s16be` render one signed 16-bit
+  sample per pixel (-32768 black, 0 mid-gray, 32767 white), so raw audio and other
+  sampled waveforms show up as smooth signal instead of byte noise. `inspect`
+  reads out the sample value.
+- **`profile` spots sampled signals** -- high-entropy regions whose two byte
+  lanes behave like 16-bit samples (one smooth, one noisy) are labelled
+  `pcm16le` / `pcm16be` instead of `code` or `compressed`.
 
 ### Removed
 - **Python 3.9 and 3.10 support** (end of life since October 2025 and October

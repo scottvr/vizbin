@@ -266,6 +266,21 @@ def _build_raw_rgb(data: bytes, opts: dict) -> tuple[bytearray, int]:
     return bytearray(d[:p * 3]), p
 
 
+# -- s16le / s16be: one signed 16-bit sample -> one pixel ---------------------
+
+# Brightness follows the sample's value: -32768 black, 0 mid-gray, 32767 white.
+# That is the high byte with its sign bit flipped (a 256-level view; the low byte
+# only adds detail too fine to see).
+_SIGN_FLIP = bytes(b ^ 0x80 for b in range(256))
+
+
+def _build_s16(hi: int) -> Callable[[bytes, dict], tuple[bytearray, int]]:
+    def build(data: bytes, opts: dict) -> tuple[bytearray, int]:
+        p = len(data) // 2
+        return _interleave_gray(data[hi:2 * p:2].translate(_SIGN_FLIP)), p
+    return build
+
+
 # ---------------------------------------------------------------------------
 # Projection registry
 # ---------------------------------------------------------------------------
@@ -289,12 +304,20 @@ PROJECTIONS["raw-rgb"] = Projection(
     "raw-rgb", 3, _build_raw_rgb,
     "three bytes -> one RGB pixel (phase-sensitive)")
 
+PROJECTIONS["s16le"] = Projection(
+    "s16le", 2, _build_s16(1),
+    "signed 16-bit little-endian samples (e.g. audio), one per pixel")
+PROJECTIONS["s16be"] = Projection(
+    "s16be", 2, _build_s16(0),
+    "signed 16-bit big-endian samples, one per pixel")
+
 # Glyph-grid modes: not one-byte-one-pixel, so they live outside PROJECTIONS
 # and are dispatched separately by ``render`` (see :mod:`vizbin.textmode`).
 GLYPH_MODES = {"text"}
 
 # Convenient aliases.
 _ALIASES = {"rawrgb": "raw-rgb", "rgb": "raw-rgb", "grey": "gray",
+            "s16": "s16le", "pcm16": "s16le",
             "ascii": "text", "txt": "text"}
 
 
@@ -322,9 +345,10 @@ def pixel_count(name: str, data_len: int, *, phase: int = 0) -> int:
     n = resolve(name)
     if n in GLYPH_MODES:
         return data_len  # one cell per byte
-    if PROJECTIONS[n].bpp == 3:
+    bpp = PROJECTIONS[n].bpp
+    if bpp == 3:
         return max(0, (data_len - (phase % 3))) // 3
-    return data_len
+    return data_len // bpp
 
 
 def _lay_out(rgb: bytearray, p: int, width: int) -> Raster:

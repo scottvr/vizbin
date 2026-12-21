@@ -39,12 +39,50 @@ def _printable_frac(data: bytes) -> float:
     return sum(data.translate(projections._TEXTISH_TABLE)) / len(data)
 
 
-def _region_kind(entropy: float, printable: float) -> str:
-    """Classify a window by its entropy + printability."""
+# 16-bit sampled signals (audio and other waveforms) look like noise byte by
+# byte, but their two byte lanes behave very differently: the high byte of each
+# sample changes slowly while the low byte looks random. Score a window by the
+# mean step size of the smoother lane over the rougher one. Random bytes score
+# ~1; a sampled tone scores far lower (the high lane's step is the sample step
+# divided by 256). The high lane is read with its sign bit flipped so a zero
+# crossing (0x00 <-> 0xff) is a step of 1, not 255.
+_PCM_SMOOTH = 0.35
+_PCM_MAX_BYTES = 8192    # judge at most this much of each window (speed)
+_SIGN_FLIP = bytes(b ^ 0x80 for b in range(256))
+
+
+def _lane_step(lane: bytes) -> float:
+    return sum(abs(y - x) for x, y in zip(lane, lane[1:], strict=False)) / max(1, len(lane) - 1)
+
+
+def _pcm16_score(chunk: bytes) -> tuple[float, str]:
+    """(score, byte order) for a window read as 16-bit samples; lower = smoother.
+
+    The byte order assumes samples start at even offsets within the window: a
+    smooth odd lane means the high byte comes second (little-endian).
+    """
+    raw = chunk[:_PCM_MAX_BYTES]
+    if len(raw) < 64:
+        return math.inf, ""
+    even = _lane_step(raw[0::2].translate(_SIGN_FLIP))
+    odd = _lane_step(raw[1::2].translate(_SIGN_FLIP))
+    hi, lo, endian = (odd, _lane_step(raw[0::2]), "le") if odd <= even else \
+                     (even, _lane_step(raw[1::2]), "be")
+    if lo < 16:              # the "noisy" lane isn't noisy: not a sampled signal
+        return math.inf, ""
+    return hi / lo, endian
+
+
+def _region_kind(entropy: float, printable: float, chunk: bytes = b"") -> str:
+    """Classify a window by its entropy + printability (+ 16-bit smoothness)."""
     if printable >= 0.70:
         return "text"
     if entropy < 1.0:
         return "sparse"          # zeros / padding / very repetitive
+    if entropy >= 6.0 and chunk:
+        score, endian = _pcm16_score(chunk)
+        if score < _PCM_SMOOTH:
+            return f"pcm16{endian}"  # high byte entropy, but smooth as samples
     if entropy >= 7.5:
         return "compressed"      # compressed or encrypted (near-max entropy)
     if entropy >= 6.0:
@@ -82,7 +120,7 @@ def _windows(data: bytes, win: int):
         c = Counter(chunk)
         ent = _entropy_from_counter(c, len(chunk))
         printable = _printable_frac(chunk)
-        yield off, len(chunk), ent, printable
+        yield off, chunk, ent, printable
 
 
 def _resample(values: list, n: int) -> list:
@@ -116,8 +154,9 @@ def build_profile(data: bytes, source: str, *, detect_stride: bool = True) -> Pr
     wins = list(_windows(data, win)) if n else []
 
     regions: list[Region] = []
-    for off, size, ent, printable in wins:
-        kind = _region_kind(ent, printable)
+    for off, chunk, ent, printable in wins:
+        size = len(chunk)
+        kind = _region_kind(ent, printable, chunk)
         if regions and regions[-1].kind == kind:
             r = regions[-1]
             # size-weighted running entropy/printable as the region grows
