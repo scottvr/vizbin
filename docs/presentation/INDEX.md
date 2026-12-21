@@ -1,3 +1,5 @@
+# Experikments with having Gemini Notebook (NotebookLM) generate short understandable visual presentations for vizbin
+
 ### ** 11-Slide Deck Structure**
 
 #### **Slide 1: Title Slide — Vizbin: A Visual Guide to Binary Discovery**
