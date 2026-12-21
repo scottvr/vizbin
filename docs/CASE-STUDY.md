@@ -153,3 +153,138 @@ Read the fields as a musician would rather than literally:
 
 `infer` doesn't claim these meanings; it gives you the boundaries and the
 statistics, and the domain knowledge does the rest. That is the right split.
+
+## 4. Walk the chunks
+
+If the four bytes after each tag are a length, they should point at the next
+tag. Read them as numbers instead of bytes:
+
+```sh
+vizbin inspect night_drive.orp --offset 0x24 --as u32,u16
+```
+
+```text
+offset 0x24 (36)
+  bytes  59 00 00 00 03 00 01 16  |Y.......|
+  u32    le 89                    be 1493172224
+  u16    le 89                    be 22784
+```
+
+Little-endian 89 is plausible as a length; big-endian 1.5 billion is not, in a
+51 KB file. Now find where the tags actually are:
+
+```sh
+for t in META TMAP TRKS EVNT; do vizbin render night_drive.orp --find $t -o /dev/null; done
+```
+
+```text
+night_drive.orp: found 'META' at 0x20 (32); ...
+night_drive.orp: found 'TMAP' at 0x84 (132); ...
+night_drive.orp: found 'TRKS' at 0x98 (152); ...
+night_drive.orp: found 'EVNT' at 0x1e4 (484); ...
+```
+
+Check the arithmetic. `META` at `0x20`, plus 4 bytes of tag and 4 of length,
+puts its content at `0x28`. Add 89 and you land at `0x81`. But `TMAP` is at
+`0x84`: **three bytes short**. Look at what's in between:
+
+```sh
+vizbin inspect night_drive.orp --offset 0x81 --as u8
+```
+
+```text
+  bytes  00 00 00 54 4d 41 50 0a  |...TMAP.|
+```
+
+Three zero bytes, then the tag. `0x84` is the next multiple of 4 after `0x81`,
+so the hypothesis becomes: *tag, little-endian u32 length, payload, then zero
+padding to a 4-byte boundary.* That makes predictions, so test them. The
+lengths after `TMAP` and `TRKS` (at `0x88` and `0x9c`) read as 10 and 324:
+
+- `TMAP`: `0x8c` + 10 = `0x96`, rounded up to 4 is `0x98`, which is `TRKS`.
+- `TRKS`: `0xa0` + 324 = `0x1e4`, already aligned, which is `EVNT`.
+
+Both predictions land exactly. `EVNT`'s length is 6856, which predicts the next
+chunk at `0x1ec` + 6856 = `0x1cb4`, a tag we haven't seen yet:
+
+```sh
+vizbin inspect night_drive.orp --offset 0x1cb4 --as u32 --endian le
+```
+
+```text
+offset 0x1cb4 (7348)
+  bytes  41 55 44 49 4e ac 00 00  |AUDIN...|
+  u32    le 1229215041
+```
+
+`AUDI`, right where the rule said it would be, followed by its own length.
+The chunk structure is confirmed.
+
+## 5. Read the notes
+
+`EVNT`'s payload starts at `0x1ec`. The obvious first try is to read the first
+field of each 12-byte record from there:
+
+```sh
+vizbin inspect night_drive.orp --offset 0x1ec --as u32 --endian le --stride 12 --count 6
+```
+
+```text
+  #  offset  u32le
+  -  ------  -----
+  0  0x1ec     571
+  1  0x1f8     120
+  2  0x204      60
+  3  0x210      60
+  4  0x21c     120
+  5  0x228     120
+```
+
+That doesn't look like a time position: it never increases. But the first
+value is different from the rest, and 571 is suspicious. The payload is 6856
+bytes, and 4 + 571 × 12 = 6856 exactly. The first u32 is a **record count**,
+and the records start four bytes later, at `0x1f0`. (The values above were the
+last field of each record, read out of step.)
+
+Shift by four and read each field down the records:
+
+```sh
+vizbin inspect night_drive.orp --offset 0x1f0 --as u32 --endian le --stride 12 --count 10
+vizbin inspect night_drive.orp --offset 0x1f4 --as u8 --stride 12 --count 6
+vizbin inspect night_drive.orp --offset 0x1f8 --as u32 --endian le --stride 12 --count 6
+```
+
+```text
+  #  offset  u32le        #  offset  u8      #  offset  u32le
+  -  ------  -----        -  ------  --      -  ------  -----
+  0  0x1f0       0        0  0x1f4   36      0  0x1f8     120
+  1  0x1fc       0        1  0x200   42      1  0x204      60
+  2  0x208     480        2  0x20c   42      2  0x210      60
+  3  0x214     960        3  0x218   36      3  0x21c     120
+  4  0x220     960        4  0x224   38      4  0x228     120
+  5  0x22c     960        5  0x230   42      5  0x234      60
+  6  0x238    1440
+  7  0x244    1920
+  8  0x250    1920
+  9  0x25c    2400
+```
+
+Now it reads like music:
+
+- **Field 0 is a time position in ticks.** It never decreases, several notes
+  share a tick (they sound together), and every value is a multiple of 480. A
+  grid of 480 suggests a resolution of 960 ticks per quarter note, with these
+  notes on eighth-note steps.
+- **Byte 4 is the MIDI pitch.** 36, 38 and 42 are the General MIDI drum-kit
+  notes for kick, snare and closed hi-hat. Track 0 is `Drums`.
+- **Field 8 is a duration** in the same ticks: short, as drum hits are.
+
+With `infer`'s field boundaries, that gives the record:
+
+| offset | size | field |
+|---|---|---|
+| 0 | 4 | tick (u32) |
+| 4 | 1 | pitch |
+| 5 | 1 | velocity |
+| 6 | 2 | track index (u16) |
+| 8 | 4 | duration in ticks (u32) |
