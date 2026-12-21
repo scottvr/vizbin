@@ -537,10 +537,24 @@ vizbin inspect night_drive.orp --offset 0x1cc6 --as i16 --endian le --stride 2 -
 ```
 
 ```text
-0 0 0 1 2 3 4 5 6 8 10 11
+offset 0x1cc6 (7366), stride 2, up to 12 records
+  #   offset  i16le
+  --  ------  -----
+   0  0x1cc6      0
+   1  0x1cc8      0
+   2  0x1cca      0
+   3  0x1ccc      1
+   4  0x1cce      2
+   5  0x1cd0      3
+   6  0x1cd2      4
+   7  0x1cd4      5
+   8  0x1cd6      6
+   9  0x1cd8      8
+  10  0x1cda     10
+  11  0x1cdc     11
 ```
 
-(one value per row in the real output; shown here on one line). So `AUDI` holds
+So `AUDI` holds
 `Vox take 3`: half a second of mono 16-bit audio at 44.1 kHz, with a small
 header in front: sample count, channels, bits, and two reserved bytes.
 
