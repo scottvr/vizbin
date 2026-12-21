@@ -278,6 +278,11 @@ Now it reads like music:
 - **Byte 4 is the MIDI pitch.** 36, 38 and 42 are the General MIDI drum-kit
   notes for kick, snare and closed hi-hat. Track 0 is `Drums`.
 - **Field 8 is a duration** in the same ticks: short, as drum hits are.
+  `infer` saw its top two bytes as always zero, but a duration can be long;
+  read it as one u32 with small values.
+- **Byte 5** reads `101 52 52 111 95 73` for the same notes
+  (`--offset 0x1f5 --as u8`). The kicks are loud, the hi-hats soft, the snare
+  in between: that is **velocity**, the other byte MIDI stores per note.
 
 With `infer`'s field boundaries, that gives the record:
 
