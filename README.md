@@ -304,7 +304,7 @@ orders (narrow with `--endian le|be`). No `-w` needed:
 ```sh
 vizbin inspect song.orp --offset 0x24 --as u32,u16
 #   offset 0x24 (36)
-#     bytes  59 00 00 00 03 00 01 16
+#     bytes  59 00 00 00 03 00 01 16  |Y.......|
 #     u16    le 89                    be 22784
 #     u32    le 89                    be 1493172224
 ```

@@ -78,7 +78,8 @@ def inspect_at(data: bytes, offset: int, names: list[str], endians: list[str]) -
     """Data-inspector lines for one offset: the raw bytes, then one line per type."""
     widest = max(TYPES[n][1] for n in names)
     raw = data[offset:offset + max(8, widest)]
-    lines = ["  bytes  " + " ".join(f"{b:02x}" for b in raw)]
+    gloss = "".join(chr(b) if 0x20 <= b < 0x7F else "." for b in raw)
+    lines = ["  bytes  " + " ".join(f"{b:02x}" for b in raw) + f"  |{gloss}|"]
     for n in names:
         if TYPES[n][1] == 1:
             lines.append(f"  {n:<5}  {fmt(read(data, offset, n), n)}")

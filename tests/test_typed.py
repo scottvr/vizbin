@@ -68,6 +68,7 @@ def test_cli_single_offset(tmp_path, capsys):
     assert main(["inspect", path, "--offset", "4", "--as", "u32,u8"]) == 0
     out = capsys.readouterr().out
     assert "bytes  59 00 00 00" in out
+    assert "|Y.......|" in out
     assert "u32    le 89" in out and "be 1493172224" in out
     assert "u8     89" in out
 
