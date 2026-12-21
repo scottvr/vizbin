@@ -93,7 +93,7 @@ This one picture carries most of the early hypotheses:
   shape of a **chunked format** (tag, probably a length, then the payload), like
   RIFF, IFF or PNG.
 - In `META`, the text is spaced out: `N i g h t   D r i v e`. Text with a zero
-  byte between characters is almost always **UTF-16LE**. The title, `S. V.` and
+  byte between characters is almost always **UTF-16LE**. The title, `J. K.` and
   `rough mix, fix the hats` look like title, artist and comment.
 - Under `TRKS`, the names `Drums`, `Bass`, `Keys`, `Lead` and `Vox take 3`
   start exactly **two rows apart**. At 32 bytes per row, that is a

@@ -234,7 +234,7 @@ SONGS = {
     ),
     "night_drive.orp": dict(
         seed=2, bars=16, saved_at=1_334_500_000,
-        meta=[(1, "Night Drive"), (2, "S. V."), (3, "rough mix, fix the hats")],
+        meta=[(1, "Night Drive"), (2, "J. K."), (3, "rough mix, fix the hats")],
         tempo=[(0, 104.0)],
         tracks=[("Drums", MIDI, "drums", 3, -2.5, 0),
                 ("Bass", MIDI, "bass", 5, -4.0, -120),
@@ -248,7 +248,7 @@ SONGS = {
     # tempo nudged, one track muted, the riser clip and a third plugin added.
     "night_drive_v2.orp": dict(
         seed=2, bars=16, saved_at=1_334_900_000,
-        meta=[(1, "Night Drive"), (2, "S. V."), (3, "rough mix, fix the hats")],
+        meta=[(1, "Night Drive"), (2, "J. K."), (3, "rough mix, fix the hats")],
         tempo=[(0, 106.0)],
         tracks=[("Drums", MIDI, "drums", 3, -2.5, 0),
                 ("Bass", MIDI, "bass", 5, -4.0, -120),
@@ -262,7 +262,7 @@ SONGS = {
     ),
     "glass_harbor.orp": dict(
         seed=3, bars=32, saved_at=1_351_200_000, rate=48000,
-        meta=[(1, "Glass Harbor"), (2, "S. V."), (3, "tempo ramp in the bridge")],
+        meta=[(1, "Glass Harbor"), (2, "J. K."), (3, "tempo ramp in the bridge")],
         tempo=[(0, 92.0), (16 * 4 * PPQ, 96.0), (24 * 4 * PPQ, 88.0)],
         tracks=[("Kit", MIDI, "drums", 1, -3.0, 0),
                 ("Sub", MIDI, "bass", 4, -5.5, 0),
