@@ -105,12 +105,15 @@ This one picture carries most of the early hypotheses:
 `EVNT` is the obvious candidate for the notes. Let vizbin find it:
 
 ```sh
-vizbin render night_drive.orp --find EVNT -w 12 -m text -o /dev/null
+vizbin find night_drive.orp EVNT
 ```
 
 ```text
-night_drive.orp: found 'EVNT' at 0x1e4 (484); window [0x0, +8192]
+'EVNT'  x2   0x1e4 0xca10
 ```
+
+Two matches: the one we saw at `0x1e4`, and another at `0xca10`, near the very
+end of a `0xca38`-byte file. Park that second one; it comes back later.
 
 How far does it go? In a plain overview of the whole file, the top of the
 image is a band of fine vertical stripes, which is what a table of short fixed
@@ -174,26 +177,32 @@ Little-endian 89 is plausible as a length; big-endian 1.5 billion is not, in a
 51 KB file. Now find where the tags actually are:
 
 ```sh
-for t in META TMAP TRKS EVNT; do vizbin render night_drive.orp --find $t -o /dev/null; done
+vizbin find night_drive.orp META TMAP TRKS EVNT
 ```
 
 ```text
-night_drive.orp: found 'META' at 0x20 (32); ...
-night_drive.orp: found 'TMAP' at 0x84 (132); ...
-night_drive.orp: found 'TRKS' at 0x98 (152); ...
-night_drive.orp: found 'EVNT' at 0x1e4 (484); ...
+'META'  x2   0x20 0xc9ec
+'TMAP'  x2   0x84 0xc9f8
+'TRKS'  x2   0x98 0xca04
+'EVNT'  x2   0x1e4 0xca10
 ```
 
-Check the arithmetic. `META` at `0x20`, plus 4 bytes of tag and 4 of length,
-puts its content at `0x28`. Add 89 and you land at `0x81`. But `TMAP` is at
-`0x84`: **three bytes short**. Look at what's in between:
+Every tag appears twice, and all the second copies sit together, 12 bytes
+apart, near the end of the file. Something down there lists the chunks. We'll
+get to it; first, check the arithmetic on the first copies.
+
+`META` at `0x20`, plus 4 bytes of tag and 4 of length, puts its content at
+`0x28`. Add 89 and you land at `0x81`. But `TMAP` is at `0x84`: **three bytes
+short**. Look at what's in between:
 
 ```sh
 vizbin inspect night_drive.orp --offset 0x81 --as u8
 ```
 
 ```text
+offset 0x81 (129)
   bytes  00 00 00 54 4d 41 50 0a  |...TMAP.|
+  u8     0
 ```
 
 Three zero bytes, then the tag. `0x84` is the next multiple of 4 after `0x81`,
@@ -220,7 +229,176 @@ offset 0x1cb4 (7348)
 `AUDI`, right where the rule said it would be, followed by its own length.
 The chunk structure is confirmed.
 
-## 5. Read the notes
+## 5. Decode the header
+
+Back to the 32-byte header. Read it as fields this time: after the 4-byte magic,
+the version (`03 00`) looked like a u16, so try two u16s and then u32s to the
+end of the header:
+
+```sh
+vizbin inspect night_drive.orp --offset 4 --as u16,u16,u32,u32,u32,u32,u32,u32 --endian le --record --count 1
+```
+
+```text
+offset 0x4 (4), stride 28, up to 1 records
+  #  offset  +0 u16le  +2 u16le  +4 u32le  +8 u32le  +12 u32le  +16 u32le  +20 u32le   +24 u32le
+  -  ------  --------  --------  --------  --------  ---------  ---------  ----------  ---------
+  0  0x4            3         3         6     51692      44100        960  1334500000          0
+```
+
+Run the same command on each file and line the rows up:
+
+| file | +0 | +2 | +4 | +8 | +12 | +16 | +20 | +24 |
+|---|---|---|---|---|---|---|---|---|
+| `untitled.orp` | 3 | 0 | 4 | 172 | 44100 | 960 | 1301000000 | 0 |
+| `night_drive.orp` | 3 | 3 | 6 | 51692 | 44100 | 960 | 1334500000 | 0 |
+| `night_drive_v2.orp` | 3 | 3 | 6 | 73912 | 44100 | 960 | 1334900000 | 0 |
+| `glass_harbor.orp` | 3 | 2 | 5 | 14216 | 48000 | 960 | 1351200000 | 0 |
+
+Most of these are recognizable on sight:
+
+- **+0 is the version**, 3 everywhere.
+- **+12 is the sample rate**: 44100 and 48000 are the two standard audio rates.
+- **+16 is 960 in every file.** In a sequencer, the usual constant beside the
+  sample rate is the timing resolution: **960 ticks per quarter note**.
+- **+20 is a Unix timestamp.** `date -u -r 1334500000` gives 15 April 2012,
+  and the later save of `night_drive` is about four and a half days newer.
+- **+24 is zero everywhere**: reserved.
+- **+4 counts chunks.** `night_drive` has `META`, `TMAP`, `TRKS`, `EVNT`,
+  `AUDI` and one more (6); the empty project has 4.
+- **+2 behaves like flags.** It is 0 in the empty project and 3 in the song
+  with a recorded vocal. We'll pin down the bits when we know what the other
+  chunks are.
+- **+8 is an offset.** 51692 is `0xc9ec`, which is exactly where `find`
+  reported the second `META`. The header points at the cluster of tags near
+  the end of the file.
+
+Read that cluster as 12-byte records: a 4-character tag and two u32s.
+
+```sh
+vizbin inspect night_drive.orp --offset 0xc9ec --as a4,u32,u32 --endian le --record --count 8
+```
+
+```text
+offset 0xc9ec (51692), stride 12, up to 8 records
+  #  offset  +0 a4   +4 u32le  +8 u32le
+  -  ------  ------  --------  --------
+  0  0xc9ec  "META"        32        89
+  1  0xc9f8  "TMAP"       132        10
+  2  0xca04  "TRKS"       152       324
+  3  0xca10  "EVNT"       484      6856
+  4  0xca1c  "AUDI"      7348     44110
+  5  0xca28  "PLUG"     51468       216
+```
+
+A **chunk directory**: each entry is a tag, the offset of that chunk, and its
+payload length. It agrees with every number we worked out by hand in step 4,
+and it names the sixth chunk, `PLUG`, which we hadn't reached yet. Six entries,
+matching the count in the header. We asked for 8 and got 6 because only 4 bytes
+remain after the directory, too few for another entry:
+
+```sh
+vizbin inspect night_drive.orp --offset 0xca34 --as u32 --endian le
+```
+
+```text
+offset 0xca34 (51764)
+  bytes  b8 24 96 c8  |.$..|
+  u32    le 3365283000
+```
+
+Four bytes at the very end of the file that look random. A checksum is the usual
+suspect; we'll come back to it.
+
+## 6. Read the tracks
+
+The text view showed track names 64 bytes apart, starting right after the
+`TRKS` header. Start reading at the payload (`0xa0`) with a 32-byte name and
+the small fields after it:
+
+```sh
+vizbin inspect night_drive.orp --offset 0xa0 --as a32,u8,u8,u8,u8,f32,i16 --endian le --record --stride 64 --count 5
+```
+
+```text
+offset 0xa0 (160), stride 64, up to 5 records
+  #  offset  +0 a32                        +32 u8  +33 u8  +34 u8  +35 u8  +36 f32le   +40 i16le
+  -  ------  ----------------------------  ------  ------  ------  ------  ----------  ---------
+  0  0xa0    "\x05\x00@\x00Drums"               0       0       0       0  1.0762e-42          0
+  1  0xe0    "\x00\x00\x00\x00Bass"             0       0       0       0  1.7937e-42          0
+  2  0x120   "\x00\x00\x00\x00Keys"             0       0       0       0  3.2286e-42          0
+  3  0x160   "\x00\x00\x00\x00Lead"             0       0       0       0  4.3048e-42          0
+  4  0x1a0   "\x00\x00\x00\x00Vox take 3"       0       0       0       0  5.0237e-42          0
+```
+
+Every name has four bytes in front of it, so we started four bytes too early.
+The same thing happened with `EVNT`: the payload begins with a small header of
+its own. Read those four bytes:
+
+```sh
+vizbin inspect night_drive.orp --offset 0x9c --as u32,u16,u16 --endian le --record --count 1
+```
+
+```text
+offset 0x9c (156), stride 8, up to 1 records
+  #  offset  +0 u32le  +4 u16le  +6 u16le
+  -  ------  --------  --------  --------
+  0  0x9c         324         5        64
+```
+
+The chunk length (324), then **5 tracks of 64 bytes each**: 4 + 5 × 64 = 324.
+Start at `0xa4`, and read the whole record this time:
+
+```sh
+vizbin inspect night_drive.orp --offset 0xa4 --as a32,u8,u8,u8,u8,f32,i16,u16,u32,u32,u32 --endian le --record --stride 64 --count 5
+```
+
+```text
+offset 0xa4 (164), stride 64, up to 5 records
+  #  offset  +0 a32        +32 u8  +33 u8  +34 u8  +35 u8  +36 f32le  +40 i16le  +42 u16le  +44 u32le  +48 u32le  +52 u32le
+  -  ------  ------------  ------  ------  ------  ------  ---------  ---------  ---------  ---------  ---------  ----------
+  0  0xa4    "Drums"            0       3       0       0       -2.5          0          0          0        224  4294967295
+  1  0xe4    "Bass"             0       5       0       0         -4       -120          0        224        128  4294967295
+  2  0x124   "Keys"             0       9       0       0         -8        250          0        352         96  4294967295
+  3  0x164   "Lead"             0      12       0       0         -6       -300          0        448        123  4294967295
+  4  0x1a4   "Vox take 3"       1      14       0       0         -3          0          0          0          0           0
+```
+
+Everything now lines up, and most of it reads like a mixer:
+
+- **+36 is the fader**, a float in decibels: -2.5, -4, -8.
+- **+40 is the pan**: negative left, positive right, zero centre.
+- **+32 is the track kind**: 0 for the four instrument tracks, 1 for the vocal.
+  The note tracks are exactly the ones the `EVNT` track index counts (`0..3`).
+- **+44 and +48 are where each track's notes are**: a first index into `EVNT`
+  and a count. 0 + 224 = 224, 224 + 128 = 352, 352 + 96 = 448, and
+  448 + 123 = 571, which turns out to be the number of note records (step 7). The
+  notes are stored track by track.
+- **+52 is 4294967295 (`0xffffffff`, "none") for note tracks and 0 for the
+  vocal**: an index into something else, probably the audio in `AUDI`.
+- **+33** is a small different number per track: probably a colour, but nothing
+  in the files can confirm that.
+
+The later save of the same song is the best test for the rest. Same command on
+`night_drive_v2.orp`, with a sixth record:
+
+```text
+  0  0xa4    "Drums"            0       3       0       0       -2.5          0          0          0        224  4294967295
+  1  0xe4    "Bass"             0       5       0       0         -4       -120          0        224        128  4294967295
+  2  0x124   "Pads"             0       9       0       0         -8        250          0        352         96  4294967295
+  3  0x164   "Lead"             0      12       1       0         -6       -300          0        448        123  4294967295
+  4  0x1a4   "Vox take 3"       1      14       0       0         -3          0          0          0          0           0
+  5  0x1e4   "Riser"            1       2       0       0        -10          0          0          0          0           1
+```
+
+`Keys` was renamed `Pads`. A second audio track, `Riser`, has appeared, and its
++52 is 1, the second audio item, which supports the clip-index reading. And
+`Lead` has a 1 at **+34**: an on/off switch that was flipped between saves. On a
+mixer channel, that's mute or solo; with +35 sitting beside it, probably one
+each. The last 8 bytes of every record (`--offset 0xdc --as u64 --stride 64`)
+read 0: reserved.
+
+## 7. Read the notes
 
 `EVNT`'s payload starts at `0x1ec`. The obvious first try is to read the first
 field of each 12-byte record from there:
@@ -230,6 +408,7 @@ vizbin inspect night_drive.orp --offset 0x1ec --as u32 --endian le --stride 12 -
 ```
 
 ```text
+offset 0x1ec (492), stride 12, up to 6 records
   #  offset  u32le
   -  ------  -----
   0  0x1ec     571
@@ -242,49 +421,48 @@ vizbin inspect night_drive.orp --offset 0x1ec --as u32 --endian le --stride 12 -
 
 That doesn't look like a time position: it never increases. But the first
 value is different from the rest, and 571 is suspicious. The payload is 6856
-bytes, and 4 + 571 × 12 = 6856 exactly. The first u32 is a **record count**,
-and the records start four bytes later, at `0x1f0`. (The values above were the
-last field of each record, read out of step.)
+bytes, and 4 + 571 × 12 = 6856 exactly. Like `TRKS`, the payload starts with a
+count: **571 records**, starting four bytes later, at `0x1f0`. (The values
+above were the last field of each record, read out of step.)
 
-Shift by four and read each field down the records:
+Shift by four, and read the record with the field boundaries `infer` found:
 
 ```sh
-vizbin inspect night_drive.orp --offset 0x1f0 --as u32 --endian le --stride 12 --count 10
-vizbin inspect night_drive.orp --offset 0x1f4 --as u8 --stride 12 --count 6
-vizbin inspect night_drive.orp --offset 0x1f8 --as u32 --endian le --stride 12 --count 6
+vizbin inspect night_drive.orp --offset 0x1f0 --as u32,u8,u8,u16,u32 --endian le --record --count 10
 ```
 
 ```text
-  #  offset  u32le        #  offset  u8      #  offset  u32le
-  -  ------  -----        -  ------  --      -  ------  -----
-  0  0x1f0       0        0  0x1f4   36      0  0x1f8     120
-  1  0x1fc       0        1  0x200   42      1  0x204      60
-  2  0x208     480        2  0x20c   42      2  0x210      60
-  3  0x214     960        3  0x218   36      3  0x21c     120
-  4  0x220     960        4  0x224   38      4  0x228     120
-  5  0x22c     960        5  0x230   42      5  0x234      60
-  6  0x238    1440
-  7  0x244    1920
-  8  0x250    1920
-  9  0x25c    2400
+offset 0x1f0 (496), stride 12, up to 10 records
+  #  offset  +0 u32le  +4 u8  +5 u8  +6 u16le  +8 u32le
+  -  ------  --------  -----  -----  --------  --------
+  0  0x1f0          0     36    101         0       120
+  1  0x1fc          0     42     52         0        60
+  2  0x208        480     42     52         0        60
+  3  0x214        960     36    111         0       120
+  4  0x220        960     38     95         0       120
+  5  0x22c        960     42     73         0        60
+  6  0x238       1440     42     75         0        60
+  7  0x244       1920     36    109         0       120
+  8  0x250       1920     42     58         0        60
+  9  0x25c       2400     42     69         0        60
 ```
 
 Now it reads like music:
 
-- **Field 0 is a time position in ticks.** It never decreases, several notes
-  share a tick (they sound together), and every value is a multiple of 480. A
-  grid of 480 suggests a resolution of 960 ticks per quarter note, with these
-  notes on eighth-note steps.
-- **Byte 4 is the MIDI pitch.** 36, 38 and 42 are the General MIDI drum-kit
-  notes for kick, snare and closed hi-hat. Track 0 is `Drums`.
-- **Field 8 is a duration** in the same ticks: short, as drum hits are.
-  `infer` saw its top two bytes as always zero, but a duration can be long;
-  read it as one u32 with small values.
-- **Byte 5** reads `101 52 52 111 95 73` for the same notes
-  (`--offset 0x1f5 --as u8`). The kicks are loud, the hi-hats soft, the snare
-  in between: that is **velocity**, the other byte MIDI stores per note.
+- **+0 is a time position in ticks.** It never decreases, several notes share a
+  tick (they sound together), and every value is a multiple of 480. At the
+  header's 960 ticks per quarter note, that is a grid of **eighth notes**.
+- **+4 is the MIDI pitch.** 36, 38 and 42 are the General MIDI drum-kit notes
+  for kick, snare and closed hi-hat, on track 0, which is `Drums`.
+- **+5 is velocity.** The kicks are loud (101, 111, 109), the hi-hats soft
+  (52 to 75), the snare in between (95).
+- **+6 is the track index**, as `infer` suggested.
+- **+8 is a duration** in ticks: short, as drum hits are. 120 ticks for the
+  kick and snare, 60 for the hats: an eighth and a sixteenth of a beat. `infer` saw its top two bytes as always zero,
+  so this is either a u32 or a u16 plus padding; reading it as a u32 gives the
+  same values either way.
 
-With `infer`'s field boundaries, that gives the record:
+The note record:
 
 | offset | size | field |
 |---|---|---|
@@ -292,4 +470,4 @@ With `infer`'s field boundaries, that gives the record:
 | 4 | 1 | pitch |
 | 5 | 1 | velocity |
 | 6 | 2 | track index (u16) |
-| 8 | 4 | duration in ticks (u32) |
+| 8 | 4 | duration in ticks (u32, or u16 + padding) |

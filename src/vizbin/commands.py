@@ -754,9 +754,8 @@ def _inspect_typed(args) -> int:
     span = (stride * (args.count - 1) if stride is not None else 0) + widest
     data = load_region(args.input, args.offset, span)
     if stride is not None:
-        what = "records" if record else "records, same offset in each"
         print(f"offset 0x{args.offset:x} ({args.offset}), stride {stride}, "
-              f"up to {args.count} {what}")
+              f"up to {args.count} records")
         table = typed.record_table if record else typed.column_table
         lines = table(data, 0, stride, args.count, names, endians, base=args.offset)
     else:
