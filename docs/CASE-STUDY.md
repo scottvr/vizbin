@@ -1,9 +1,5 @@
 # Case study: rescuing projects from a dead sequencer
 
-> **Status: work in progress.** This is written as the investigation happens.
-> Where vizbin runs out of road, the gap is logged at the bottom instead of
-> worked around quietly, and the tool gets better before the story continues.
-
 [The quickstart tutorial](QUICKSTART-TUTORIAL.md) shows what vizbin can see when
 you already know what is there. This document is the other half: one realistic
 job, done start to finish, where we don't know the answer.
@@ -150,63 +146,10 @@ Read the fields as a musician would rather than literally:
   ASCII range 32-127 are also exactly the range of **MIDI pitch and velocity**.
   Two one-byte fields, not a string.
 - The first four bytes are "low-entropy varying". In a note list, the usual
-  suspect is a **time position**. That is a hypothesis we can't check yet: it
-  needs the field's actual values record by record, and vizbin can't read
-  them (gap 1).
+  suspect is a **time position**. Entropy alone can't confirm that; we'll
+  need the actual values, record by record.
 - Bytes 8-9 vary and 10-11 are always zero. Either a 16-bit field plus padding,
   or a 32-bit field whose values stay small. A **duration** fits either.
 
 `infer` doesn't claim these meanings; it gives you the boundaries and the
 statistics, and the domain knowledge does the rest. That is the right split.
-
-## 4. Walk the chunks — *blocked*
-
-The chunk hypothesis says each tag is followed by a length. To test it, we need
-to read the four bytes after `META` as a number, add it to the offset, and see
-whether `TMAP` is where it should be.
-
-vizbin can point at those bytes but can only read them **one byte at a time**:
-
-```sh
-vizbin inspect night_drive.orp -w 32 --modes gray,text --offset 0x24
-```
-
-```text
-offset 0x24 (36) [w=32]
-  [gray] byte 0x59 (89) -> gray 89
-  [text] byte 0x59 (89) = 'Y'
-```
-
-89 is plausible as a length, but this is where a hex editor's "data inspector"
-would show u16/u32/float values in both byte orders, and vizbin has nothing
-like it. And confirming that the tags chain (tag, length, payload, next tag) is
-mechanical work that a tool should do, not a reader with a calculator.
-
-This is where the story pauses (see gaps 1 and 2 below).
-
-## Gap log
-
-What the investigation needed and vizbin could not provide, in the order it was
-hit. Each one either becomes a feature or gets an honest workaround in the text.
-
-1. **Multi-byte value readout at an offset.** `inspect` shows one byte. Reading
-   a length, count, offset or float means reading u16/u32/i16/i32/f32 in both
-   byte orders, and that is the core of format work.
-2. **Chunk / TLV discovery.** Many formats (RIFF, IFF, PNG, this one) are
-   "tag + length + payload" chains. vizbin can find a tag by name, but not
-   *detect* a chain: repeated 4-character codes whose following integer points
-   at the next one.
-3. **Raw audio looks like compressed data.** After the event table, `profile`
-   labels the regions `code` and `compressed`, and the entropy view shows one
-   uniform high band from there to the end of the file:
-
-   ![Entropy overview of night_drive.orp](images/case-study-entropy.png)
-
-   Everything is byte-oriented, so 16-bit samples (a smooth signal in
-   two-byte steps) look like noise. A hint is visible (the `profile --offset`
-   head shows the second byte of every pair barely changing: `1bfe13fe0afe00fe`)
-   but vizbin doesn't surface it. It needs a way to view data as 16-bit
-   samples, and a region classifier that can say "this looks like PCM".
-4. **Coarse region boundaries.** `profile` regions snap to 1 KiB blocks, so
-   small chunks disappear and boundaries are approximate. (Related to the
-   residual-coverage idea in the backlog.)
