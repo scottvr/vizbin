@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Typed value readout** -- `inspect FILE --offset X --as u32,f32` reads the
+  bytes at an offset as integers and floats (u8 to u64, i8 to i64, f32, f64) in
+  both byte orders, like a hex editor's data inspector; bare `--as` shows every
+  type and `--endian le|be` narrows it. With `--stride N [--count K]` it reads
+  the same field down successive records as a table. `-w` is no longer required
+  when using `--as`.
+
 ### Removed
 - **Python 3.9 and 3.10 support** (end of life since October 2025 and October
   2026). `requires-python` is now `>=3.11`, and CI tests 3.11 through 3.14;

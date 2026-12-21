@@ -173,11 +173,13 @@ def build_parser() -> argparse.ArgumentParser:
     g.set_defaults(func=commands.cmd_suggest)
 
     # inspect
-    i = add("inspect", help="map offsets <-> pixel coordinates")
+    i = add("inspect", help="map offsets <-> pixels; read typed values")
     i.add_argument("input", nargs="?",
                    help="optional source file; enables the mode-specific "
                         "value/character readout")
-    i.add_argument("-w", "--width", type=int, required=True)
+    i.add_argument("-w", "--width", type=int, default=None,
+                   help="image width the render used (needed for pixel mapping; "
+                        "optional with --as)")
     i.add_argument("-m", "--mode", default="gray", help=modes_help)
     i.add_argument("--modes", default=None,
                    help="comma list of modes to read out together for one "
@@ -203,6 +205,17 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("-n", "--min-run", dest="min_run", type=int, default=6,
                    help="min printable run to trigger the 'looks like text' hint "
                         "(like strings -n; default 6)")
+    i.add_argument("--as", dest="as_types", nargs="?", const="all", default=None,
+                   metavar="TYPES",
+                   help="read the bytes at --offset as typed values: a comma list "
+                        "of u8,i8,u16,i16,u32,i32,u64,i64,f32,f64 (bare --as: all)")
+    i.add_argument("--endian", choices=["le", "be", "both"], default="both",
+                   help="byte order for --as (default: both)")
+    i.add_argument("--stride", type=_auto_int, default=None,
+                   help="with --as: read the same field down successive records "
+                        "this many bytes apart, as a table")
+    i.add_argument("--count", type=int, default=16,
+                   help="with --stride: how many records to read (default 16)")
     i.set_defaults(func=commands.cmd_inspect)
 
     # diff

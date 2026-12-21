@@ -295,6 +295,29 @@ vizbin inspect archive.tar -w 64 --modes raw-rgb,text,gray --offset 260
 #     [gray   ] byte 0x61 (97) -> gray 97
 ```
 
+#### Typed values (`--as`)
+
+Bytes become meaningful once you read them *as* something. `--as` is a data
+inspector: it reads the bytes at `--offset` as integers and floats, in both byte
+orders (narrow with `--endian le|be`). No `-w` needed:
+
+```sh
+vizbin inspect song.orp --offset 0x24 --as u32,u16
+#   offset 0x24 (36)
+#     bytes  59 00 00 00 03 00 01 16
+#     u16    le 89                    be 22784
+#     u32    le 89                    be 1493172224
+```
+
+A bare `--as` shows every type (`u8,i8,u16,i16,u32,i32,u64,i64,f32,f64`). Add
+`--stride N` to read the same field down successive N-byte records, a column at
+a time (`--count`, default 16). That turns `infer`'s "low-entropy varying" into
+the actual values:
+
+```sh
+vizbin inspect song.orp --offset 0x1f0 --as u32 --endian le --stride 12 --count 8
+```
+
 ### infer (draft a record layout)
 
 Where `suggest` finds the *stride* and the picture shows you records line up,

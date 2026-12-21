@@ -684,7 +684,51 @@ def _inspect_multi(modes: list[str], args) -> int:
     return 0
 
 
+def _inspect_typed(args) -> int:
+    """`inspect --as`: read the bytes at --offset as numbers (data-inspector view)."""
+    from vizbin import typed
+    if args.offset is None:
+        print("--as needs --offset (the byte offset to read)", file=sys.stderr)
+        return 1
+    try:
+        names = typed.parse_types(args.as_types)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 1
+    endians = typed.parse_endian(args.endian)
+    with open(args.input, "rb") as fh:
+        data = fh.read()
+    if args.offset >= len(data):
+        print(f"offset 0x{args.offset:x} is past the end of the file "
+              f"({len(data)} bytes)", file=sys.stderr)
+        return 1
+    if args.stride is not None:
+        if args.stride <= 0 or args.count <= 0:
+            print("--stride and --count must be positive", file=sys.stderr)
+            return 1
+        print(f"offset 0x{args.offset:x} ({args.offset}), stride {args.stride}, "
+              f"up to {args.count} records")
+        lines = typed.column_table(data, args.offset, args.stride, args.count,
+                                   names, endians)
+    else:
+        print(f"offset 0x{args.offset:x} ({args.offset})")
+        lines = typed.inspect_at(data, args.offset, names, endians)
+    print("\n".join(lines))
+    return 0
+
+
 def cmd_inspect(args) -> int:
+    if getattr(args, "as_types", None) is not None:
+        if not args.input:
+            print("--as needs a source file", file=sys.stderr)
+            return 1
+        if args.width is not None:   # also show where the offset lands in the image
+            print("give either --as on its own, or -w without --as", file=sys.stderr)
+            return 1
+        return _inspect_typed(args)
+    if args.width is None:
+        print("inspect needs -w/--width (or --as for a typed readout)", file=sys.stderr)
+        return 1
     if getattr(args, "rgb", None):
         return _inspect_rgb(args)
 
