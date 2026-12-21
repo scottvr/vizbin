@@ -268,7 +268,7 @@ Most of these are recognizable on sight:
   `AUDI` and one more (6); the empty project has 4.
 - **+2 behaves like flags.** It is 0 in the empty project and 3 in the song
   with a recorded vocal. We'll pin down the bits when we know what the other
-  chunks are.
+  chunks are (step 8).
 - **+8 is an offset.** 51692 is `0xc9ec`, which is exactly where `find`
   reported the second `META`. The header points at the cluster of tags near
   the end of the file.
@@ -471,3 +471,97 @@ The note record:
 | 5 | 1 | velocity |
 | 6 | 2 | track index (u16) |
 | 8 | 4 | duration in ticks (u32, or u16 + padding) |
+
+## 8. Find the audio
+
+The directory says `AUDI` starts at `0x1cb4` and is 44110 bytes long, most of the
+file. The track table already hinted at what it is: `Vox take 3` is the one
+track with no notes, and it points at item 0 of something. Start the way that
+worked for `TRKS` and `EVNT`, with the first few bytes of the payload:
+
+```sh
+vizbin inspect night_drive.orp --offset 0x1cbc --as u16,u32,u8,u8,u16 --endian le --record --count 1
+```
+
+```text
+offset 0x1cbc (7356), stride 10, up to 1 records
+  #  offset  +0 u16le  +2 u32le  +6 u8  +7 u8  +8 u16le
+  -  ------  --------  --------  -----  -----  --------
+  0  0x1cbc         1     22050      1     16         0
+```
+
+A count of 1 (one clip, for the one audio track). Then **22050**, exactly half
+the header's sample rate of 44100: half a second of audio, counted in samples.
+Then **1** and **16**: one channel, 16 bits per sample. If that's right, the
+samples take 22050 × 2 bytes, and 2 + 8 + 44100 = 44110, the chunk's length to
+the byte.
+
+That's a strong arithmetic case. Now look at the samples themselves, which
+start at `0x1cc6`, through the usual byte-oriented eyes:
+
+```sh
+vizbin contact night_drive.orp --offset 0x1cc6 --length 44100 --modes gray,s16le -w 256 -o audio.bmp
+```
+
+![The same 44100 bytes as gray bytes (left) and as 16-bit samples (right)](images/case-study-audio.png)
+
+On the left, one byte per pixel: static, indistinguishable from compressed data.
+On the right, the same bytes in `s16le` mode, one signed 16-bit little-endian
+sample per pixel (silence is mid-gray, positive is lighter, negative darker):
+smooth, flowing bands. That is what a continuous signal looks like. Each
+sample's high byte moves slowly; only its low byte looks random, and byte by
+byte, the randomness wins.
+
+`profile` makes the same distinction across the whole file:
+
+```sh
+vizbin profile night_drive.orp
+```
+
+```text
+  regions (3):
+    0x00000000      8192  binary     entropy 3.77
+    0x00002000     43008  pcm16le    entropy 7.32
+    0x0000c800       568  code       entropy 6.95
+```
+
+High entropy, but smooth when read as 16-bit little-endian samples: `pcm16le`.
+(Regions are measured in 1 KB windows, so the boundaries are approximate; the
+directory has the exact ones.)
+
+The values agree. The first samples ramp up from silence, the start of a
+fade-in:
+
+```sh
+vizbin inspect night_drive.orp --offset 0x1cc6 --as i16 --endian le --stride 2 --count 12
+```
+
+```text
+0 0 0 1 2 3 4 5 6 8 10 11
+```
+
+(one value per row in the real output; shown here on one line). So `AUDI` holds
+`Vox take 3`: half a second of mono 16-bit audio at 44.1 kHz, with a small
+header in front: sample count, channels, bits, and two reserved bytes.
+
+That also settles the header's flags. `find` shows which files have which
+chunks:
+
+```sh
+for f in untitled.orp glass_harbor.orp night_drive.orp; do echo "== $f"; vizbin find $f AUDI PLUG; done
+```
+
+```text
+== untitled.orp
+'AUDI'  x0   -
+'PLUG'  x0   -
+== glass_harbor.orp
+'AUDI'  x0   -
+'PLUG'  x2   0x36f8 0x37b8
+== night_drive.orp
+'AUDI'  x2   0x1cb4 0xca1c
+'PLUG'  x2   0xc90c 0xca28
+```
+
+The flags were 0, 2 and 3. **Bit 0 means the file has audio; bit 1 means it
+has a `PLUG` chunk.**
