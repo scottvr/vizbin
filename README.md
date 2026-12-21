@@ -65,7 +65,8 @@ vizbin
 |-- contact    a labelled grid of widths / modes / phases
 |-- animate    a width sweep as an animated GIF (or mp4 via ffmpeg)
 |-- suggest    candidate widths, ranked by row coherence
-|-- inspect    map between byte offsets and pixel coordinates
+|-- inspect    map offsets <-> pixels; read bytes as typed values
+|-- find       list every offset where a pattern occurs
 |-- infer      draft a record/field layout from repeating structure
 |-- profile    structural fingerprint (entropy, byte classes, regions)
 |-- diff       structural/visual diff of two binaries
@@ -305,17 +306,41 @@ orders (narrow with `--endian le|be`). No `-w` needed:
 vizbin inspect song.orp --offset 0x24 --as u32,u16
 #   offset 0x24 (36)
 #     bytes  59 00 00 00 03 00 01 16  |Y.......|
-#     u16    le 89                    be 22784
 #     u32    le 89                    be 1493172224
+#     u16    le 89                    be 22784
 ```
 
-A bare `--as` shows every type (`u8,i8,u16,i16,u32,i32,u64,i64,f32,f64`). Add
-`--stride N` to read the same field down successive N-byte records, a column at
-a time (`--count`, default 16). That turns `infer`'s "low-entropy varying" into
-the actual values:
+Types are `u8,i8,u16,i16,u32,i32,u64,i64,f32,f64`, plus `aN` for N bytes of
+text (`a4` for a tag, `a32` for a fixed-width name). A bare `--as` shows every
+number type.
+
+Add `--stride N` to read the same offset down successive N-byte records, a
+column at a time (`--count`, default 16). With `--record`, the types are instead
+consecutive **fields** of one record, and the stride defaults to their total
+size, so a guessed layout (say, from `infer`) can be read back as a table:
 
 ```sh
-vizbin inspect song.orp --offset 0x1f0 --as u32 --endian le --stride 12 --count 8
+vizbin inspect song.orp --offset 0x1f0 --as u32,u8,u8,u16,u32 --endian le --record --count 4
+#   offset 0x1f0 (496), stride 12, up to 4 records
+#     #  offset  +0 u32le  +4 u8  +5 u8  +6 u16le  +8 u32le
+#     -  ------  --------  -----  -----  --------  --------
+#     0  0x1f0          0     36    101         0       120
+#     1  0x1fc          0     42     52         0        60
+#     ...
+```
+
+### find (every offset of a pattern)
+
+`render --find` windows a render around the first match. To list **every**
+match, use `find`; several patterns at once give a quick map of where things
+recur:
+
+```sh
+vizbin find song.orp META TMAP TRKS
+#   'META'  x2   0x20 0xc9ec
+#   'TMAP'  x2   0x84 0xc9f8
+#   'TRKS'  x2   0x98 0xca04
+vizbin find blob.bin --hex 89504e47     # patterns as hex bytes
 ```
 
 ### infer (draft a record layout)

@@ -195,6 +195,43 @@ def _apply_find(args) -> int:
     return 0
 
 
+def find_all(blob: bytes, pat: bytes) -> list[int]:
+    """Every offset where ``pat`` starts in ``blob``, overlapping matches included."""
+    hits, i = [], blob.find(pat)
+    while i >= 0:
+        hits.append(i)
+        i = blob.find(pat, i + 1)
+    return hits
+
+
+def cmd_find(args) -> int:
+    pats = []
+    for p in args.patterns:
+        if args.hex:
+            try:
+                pats.append((bytes.fromhex(p.replace(" ", "")), f"hex {p}"))
+            except ValueError:
+                print(f"not valid hex: {p!r}", file=sys.stderr)
+                return 1
+        else:
+            pats.append((p.encode("utf-8", "surrogateescape"), repr(p)))
+    if any(not pat for pat, _ in pats):
+        print("empty pattern", file=sys.stderr)
+        return 1
+    with open(args.input, "rb") as fh:
+        blob = fh.read()
+    found_any = False
+    pad = max(len(shown) for _, shown in pats)
+    for pat, shown in pats:
+        hits = find_all(blob, pat)
+        found_any = found_any or bool(hits)
+        listed = hits if args.max <= 0 else hits[:args.max]
+        more = f" ... (+{len(hits) - len(listed)} more)" if len(listed) < len(hits) else ""
+        offs = " ".join(f"0x{h:x}" for h in listed) or "-"
+        print(f"{shown:<{pad}}  x{len(hits):<3} {offs}{more}")
+    return 0 if found_any else 1
+
+
 def cmd_render(args) -> int:
     if _apply_find(args):
         return 1
@@ -685,7 +722,7 @@ def _inspect_multi(modes: list[str], args) -> int:
 
 
 def _inspect_typed(args) -> int:
-    """`inspect --as`: read the bytes at --offset as numbers (data-inspector view)."""
+    """`inspect --as`: read the bytes at --offset as typed values (data-inspector view)."""
     from vizbin import typed
     if args.offset is None:
         print("--as needs --offset (the byte offset to read)", file=sys.stderr)
@@ -693,26 +730,38 @@ def _inspect_typed(args) -> int:
     try:
         names = typed.parse_types(args.as_types)
     except ValueError as e:
-        print(e, file=sys.stderr)
+        hint = ""
+        if os.path.exists(args.as_types or ""):
+            hint = " (if that is the input file, put it before --as)"
+        print(f"{e}{hint}", file=sys.stderr)
         return 1
     endians = typed.parse_endian(args.endian)
-    with open(args.input, "rb") as fh:
-        data = fh.read()
-    if args.offset >= len(data):
-        print(f"offset 0x{args.offset:x} is past the end of the file "
-              f"({len(data)} bytes)", file=sys.stderr)
+    record = getattr(args, "record", False)
+    stride = args.stride
+    if record and stride is None:
+        stride = typed.record_size(names)
+    if stride is not None and (stride <= 0 or args.count <= 0):
+        print("--stride and --count must be positive", file=sys.stderr)
         return 1
-    if args.stride is not None:
-        if args.stride <= 0 or args.count <= 0:
-            print("--stride and --count must be positive", file=sys.stderr)
-            return 1
-        print(f"offset 0x{args.offset:x} ({args.offset}), stride {args.stride}, "
-              f"up to {args.count} records")
-        lines = typed.column_table(data, args.offset, args.stride, args.count,
-                                   names, endians)
+    size = os.path.getsize(args.input)
+    if args.offset >= size:
+        print(f"offset 0x{args.offset:x} is past the end of the file "
+              f"({size} bytes)", file=sys.stderr)
+        return 1
+    # read only the bytes the readout can touch
+    widest = max(typed.record_size(names) if record else
+                 max(typed.size_of(n) for n in names), 32)
+    span = (stride * (args.count - 1) if stride is not None else 0) + widest
+    data = load_region(args.input, args.offset, span)
+    if stride is not None:
+        what = "records" if record else "records, same offset in each"
+        print(f"offset 0x{args.offset:x} ({args.offset}), stride {stride}, "
+              f"up to {args.count} {what}")
+        table = typed.record_table if record else typed.column_table
+        lines = table(data, 0, stride, args.count, names, endians, base=args.offset)
     else:
         print(f"offset 0x{args.offset:x} ({args.offset})")
-        lines = typed.inspect_at(data, args.offset, names, endians)
+        lines = typed.inspect_at(data, 0, names, endians)
     print("\n".join(lines))
     return 0
 
@@ -720,9 +769,14 @@ def _inspect_typed(args) -> int:
 def cmd_inspect(args) -> int:
     if getattr(args, "as_types", None) is not None:
         if not args.input:
-            print("--as needs a source file", file=sys.stderr)
+            if os.path.exists(args.as_types):
+                print(f"--as took {args.as_types!r} as its type list; put the file "
+                      "before --as (vizbin inspect FILE --offset N --as ...)",
+                      file=sys.stderr)
+            else:
+                print("--as needs a source file", file=sys.stderr)
             return 1
-        if args.width is not None:   # also show where the offset lands in the image
+        if args.width is not None:   # typed readout has no image geometry
             print("give either --as on its own, or -w without --as", file=sys.stderr)
             return 1
         return _inspect_typed(args)

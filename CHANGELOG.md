@@ -11,8 +11,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   bytes at an offset as integers and floats (u8 to u64, i8 to i64, f32, f64) in
   both byte orders, like a hex editor's data inspector; bare `--as` shows every
   type and `--endian le|be` narrows it. With `--stride N [--count K]` it reads
-  the same field down successive records as a table. `-w` is no longer required
-  when using `--as`.
+  the same field down successive records as a table, and with `--record` the
+  types are read as consecutive fields of each record. `aN` reads N bytes as
+  text (tags, fixed-width names). `-w` is no longer required when using `--as`.
+- **`find`** -- `vizbin find FILE PATTERN...` lists every offset where each
+  pattern occurs (`--hex` for byte patterns, `--max` to cap the list).
 
 ### Removed
 - **Python 3.9 and 3.10 support** (end of life since October 2025 and October

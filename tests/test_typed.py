@@ -109,3 +109,84 @@ def test_existing_pixel_inspect_still_needs_no_as(tmp_path, capsys):
     path = _file(tmp_path, bytes(64))
     assert main(["inspect", path, "-w", "8", "--offset", "9"]) == 0
     assert "x=1, y=1" in capsys.readouterr().out
+
+
+# --- text type, record tables, find -------------------------------------------
+
+def test_text_type():
+    assert typed.parse_types("a4,u8") == ["a4", "u8"]
+    for bad in ("a0", "a999", "ax"):
+        with pytest.raises(ValueError):
+            typed.parse_types(bad)
+    data = b"Drums\x00\x00\x00" + b"\x05\x00@\\"
+    assert typed.read(data, 0, "a8") == "Drums"           # trailing NULs dropped
+    assert typed.read(data, 8, "a4") == "\\x05\\x00@\\\\"   # escaped, unambiguous
+    assert typed.read(data, 10, "a4") is None
+    assert not typed.has_byte_order("a4") and not typed.has_byte_order("u8")
+    assert typed.has_byte_order("u16")
+
+
+def test_record_table_reads_consecutive_fields():
+    recs = b"".join(struct.pack("<4sHB", t, n, k) for t, n, k in
+                    [(b"META", 89, 1), (b"TMAP", 10, 2)])
+    names = ["a4", "u16", "u8"]
+    assert typed.record_size(names) == 7
+    lines = typed.record_table(recs, 0, 7, 10, names, ["le"], base=0x20)
+    assert lines[0].split() == ["#", "offset", "+0", "a4", "+4", "u16le", "+6", "u8"]
+    assert [ln.split() for ln in lines[2:]] == [
+        ["0", "0x20", '"META"', "89", "1"], ["1", "0x27", '"TMAP"', "10", "2"]]
+    # both byte orders: one column each for the u16, none extra for text/u8
+    lines = typed.record_table(recs, 0, 7, 1, names, ["le", "be"])
+    assert lines[0].split()[2:] == ["+0", "a4", "+4", "u16le", "+4", "u16be", "+6", "u8"]
+    # a record that doesn't fit completely is not shown
+    assert len(typed.record_table(recs[:-1], 0, 7, 10, names, ["le"])) == 3
+
+
+def test_cli_record_defaults_stride_to_record_size(tmp_path, capsys):
+    data = b"".join(struct.pack("<IBBHI", t, p, v, 0, d)
+                    for t, p, v, d in [(0, 36, 101, 120), (480, 42, 52, 60)])
+    path = _file(tmp_path, data)
+    assert main(["inspect", path, "--offset", "0", "--as", "u32,u8,u8,u16,u32",
+                 "--endian", "le", "--record"]) == 0
+    out = capsys.readouterr().out
+    assert "stride 12, up to 16 records" in out
+    assert [ln.split()[2:] for ln in out.splitlines()[3:]] == [
+        ["0", "36", "101", "0", "120"], ["480", "42", "52", "0", "60"]]
+
+
+def test_cli_reads_only_a_bounded_window(tmp_path, capsys):
+    # values far past the readout must not matter, and the offset is absolute
+    data = bytes(100) + struct.pack("<I", 7) + bytes(5000)
+    path = _file(tmp_path, data)
+    assert main(["inspect", path, "--offset", "100", "--as", "u32", "--endian", "le"]) == 0
+    assert "u32    le 7" in capsys.readouterr().out
+    assert main(["inspect", path, "--offset", "96", "--as", "u32", "--endian", "le",
+                 "--stride", "4", "--count", "2"]) == 0
+    rows = [ln.split() for ln in capsys.readouterr().out.splitlines()[3:]]
+    assert rows == [["0", "0x60", "0"], ["1", "0x64", "7"]]
+
+
+def test_cli_hint_when_as_swallows_the_file(tmp_path, capsys, monkeypatch):
+    path = _file(tmp_path, bytes(8))
+    assert main(["inspect", "--offset", "0", "--as", path]) == 1
+    assert "put the file before --as" in capsys.readouterr().err
+
+
+def test_find_lists_every_match(tmp_path, capsys):
+    path = _file(tmp_path, b"META....TMAP....META..aaa")
+    assert main(["find", path, "META", "TMAP", "aa"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].split() == ["'META'", "x2", "0x0", "0x10"]
+    assert out[1].split() == ["'TMAP'", "x1", "0x8"]
+    assert out[2].split() == ["'aa'", "x2", "0x16", "0x17"]     # overlapping
+
+
+def test_find_hex_max_and_misses(tmp_path, capsys):
+    path = _file(tmp_path, b"\xde\xad" * 5)
+    assert main(["find", path, "--hex", "dead", "--max", "2"]) == 0
+    assert capsys.readouterr().out.split() == ["hex", "dead", "x5", "0x0", "0x2",
+                                               "...", "(+3", "more)"]
+    assert main(["find", path, "nope"]) == 1
+    assert "x0" in capsys.readouterr().out
+    assert main(["find", path, "--hex", "zz"]) == 1
+    assert "not valid hex" in capsys.readouterr().err

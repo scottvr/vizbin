@@ -6,7 +6,11 @@
     |-- contact    a labelled grid of widths / modes / phases
     |-- animate    a width sweep as an animated GIF (or mp4 via ffmpeg)
     |-- suggest    candidate widths, ranked by row coherence
-    |-- inspect    map between byte offsets and pixel coordinates
+    |-- inspect    map offsets <-> pixels; read bytes as typed values
+    |-- find       list every offset where a pattern occurs
+    |-- infer      draft a record/field layout from repeating structure
+    |-- profile    structural fingerprint (entropy, byte classes, regions)
+    |-- diff       structural/visual diff of two binaries
     |-- bmp        reversible "payload as pixels" BMP
     `-- unbmp      recover the payload from a bmp
 """
@@ -208,15 +212,30 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--as", dest="as_types", nargs="?", const="all", default=None,
                    metavar="TYPES",
                    help="read the bytes at --offset as typed values: a comma list "
-                        "of u8,i8,u16,i16,u32,i32,u64,i64,f32,f64 (bare --as: all)")
+                        "of u8,i8,u16,i16,u32,i32,u64,i64,f32,f64, or aN for N bytes "
+                        "of text (bare --as: all numbers)")
     i.add_argument("--endian", choices=["le", "be", "both"], default="both",
                    help="byte order for --as (default: both)")
     i.add_argument("--stride", type=_auto_int, default=None,
                    help="with --as: read the same field down successive records "
                         "this many bytes apart, as a table")
     i.add_argument("--count", type=int, default=16,
-                   help="with --stride: how many records to read (default 16)")
+                   help="with --stride/--record: how many records to read (default 16)")
+    i.add_argument("--record", action="store_true",
+                   help="with --as: the types are consecutive fields of one record "
+                        "(e.g. --as u32,u8,u8,u16,u32); stride defaults to their total size")
     i.set_defaults(func=commands.cmd_inspect)
+
+    # find
+    fd = add("find", help="list every offset where a pattern occurs")
+    fd.add_argument("input")
+    fd.add_argument("patterns", nargs="+", metavar="PATTERN",
+                    help="text to look for (one or more)")
+    fd.add_argument("--hex", action="store_true",
+                    help="patterns are hex bytes (e.g. deadbeef) instead of text")
+    fd.add_argument("--max", type=int, default=64,
+                    help="most offsets to list per pattern (default 64; 0 = all)")
+    fd.set_defaults(func=commands.cmd_find)
 
     # diff
     d = add("diff", help="structural/visual diff of two binaries")
