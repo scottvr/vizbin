@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- **`infer` no longer calls small numbers "strings".** Narrow runs of printable
+  bytes (under 4 columns) count as text only when letters, digits and spaces
+  dominate; values that merely land in the printable range (MIDI pitch and
+  velocity, small counts) are reported as separate one-byte fields, and no
+  longer get swallowed into a neighbouring counter.
+
 ## [0.7.0] - 2026-12-22
 
 ### Added

@@ -25,6 +25,15 @@ def _printable(b: int) -> bool:
     return 0x20 <= b <= 0x7E
 
 
+_WORDY = frozenset(b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ")
+_SHORT_TEXT = 4      # printable runs narrower than this must also look wordy
+_WORDY_MIN = 0.9     # ... with at least this share of letters, digits, spaces
+
+
+def _wordy_frac(col: bytes) -> float:
+    return sum(1 for b in col if b in _WORDY) / len(col) if col else 0.0
+
+
 def _shannon(col: bytes) -> float:
     n = len(col)
     if n == 0:
@@ -142,11 +151,23 @@ def infer_fields(data: bytes, stride: int) -> tuple[list[Field], int]:
             k = j
             while k < stride and profs[k].label == "ascii":
                 k += 1
-            if k - j >= 2:
+            # A short run must also look like words: letters, digits and spaces
+            # dominate real text, while small numbers that merely land in the
+            # printable range (MIDI pitch, velocity...) are full of symbols.
+            wordy = k - j >= _SHORT_TEXT or all(
+                _wordy_frac(cols[c]) >= _WORDY_MIN for c in range(j, k))
+            if k - j >= 2 and wordy:
                 frac = sum(profs[c].printable_frac for c in range(j, k)) / (k - j)
                 starts[j] = Field(j, k - j, "string", "text", round(frac, 2),
                                   "printable ASCII across records")
                 for c in range(j, k):
+                    claimed[c] = True
+            elif k - j >= 2:
+                # printable but not text: separate one-byte values (and claimed,
+                # so they don't get swallowed into a neighbouring counter run)
+                for c in range(j, k):
+                    starts[c] = Field(c, 1, "bytes", "byte", 0.6,
+                                      "small values in the printable range, not text-like")
                     claimed[c] = True
             j = k
         else:
@@ -226,6 +247,9 @@ def infer_fields(data: bytes, stride: int) -> tuple[list[Field], int]:
                 kind, ev = "const", f"constant 0x{vals.hex()}"
             fields.append(Field(j, k - j, kind, kind, 1.0, ev, {"value": vals.hex()}))
             j = k
+        elif p.label == "ascii" and _wordy_frac(cols[j]) < _WORDY_MIN:
+            fields.append(Field(j, 1, "bytes", "byte", 0.6,
+                                "small values in the printable range, not text-like"))
         elif p.label == "ascii":  # isolated printable column (runs were pre-claimed)
             fields.append(Field(j, 1, "string", "text", round(p.printable_frac, 2),
                                 "printable byte"))

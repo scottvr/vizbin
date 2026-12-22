@@ -136,12 +136,13 @@ stride 12 bytes (period @ 12 (autocorr 0.70, 42% constant columns)); 554 complet
    offset  size  kind      conf  evidence
   -------  ----  --------- ----  --------------------------------------------
   0x0000     4  bytes     0.40  low-entropy varying (~2.6 bits/byte)
-  0x0004     2  string    1.00  printable ASCII across records
+  0x0004     1  bytes     0.60  small values in the printable range, not text-like
+  0x0005     1  bytes     0.60  small values in the printable range, not text-like
   0x0006     2  counter   1.00  monotonic 16-bit int (little-endian), e.g. 0..3
   0x0008     2  bytes     0.40  low-entropy varying (~2.2 bits/byte)
   0x000a     2  reserved  1.00  constant zero (padding/reserved)
 
-  5 fields covering 12/12 bytes
+  6 fields covering 12/12 bytes
 ```
 
 A 12-byte record (`suggest` ranked width 12 first for the whole file, too).
@@ -151,9 +152,9 @@ Read the fields as a musician would rather than literally:
   song has five track names, and one of them, `Vox take 3`, sounds like a
   recording rather than notes. Four note tracks would give exactly `0..3`, so
   this is probably a **track index**, with the events grouped by track.
-- The 2-byte "string" is two bytes that happen to be printable. Bytes in the
-  ASCII range 32-127 are also exactly the range of **MIDI pitch and velocity**.
-  Two one-byte fields, not a string.
+- Bytes 4 and 5 are two separate one-byte values that stay in the printable
+  range (32-127) without looking like text. That range is also exactly the
+  range of **MIDI pitch and velocity**.
 - The first four bytes are "low-entropy varying". In a note list, the usual
   suspect is a **time position**. Entropy alone can't confirm that; we'll
   need the actual values, record by record.

@@ -225,3 +225,25 @@ def test_report_renders():
     report = infer.format_report(data, stride, why, fields, n_rec)
     assert "counter" in report and "magic" in report
     assert "fields covering" in report
+
+
+def test_printable_numbers_are_not_text():
+    # MIDI-style notes: pitch and velocity land in the printable range by accident
+    r = random.Random(5)
+    data = b"".join(struct.pack("<IBBHI", i * 480, r.choice([36, 38, 42, 46]),
+                                r.randint(50, 120), i // 50, 60) for i in range(200))
+    fields, _ = infer.infer_fields(data, 12)
+    fo = {f.offset: f for f in fields}
+    assert fo[4].kind == "bytes" and fo[4].size == 1
+    assert fo[5].kind == "bytes" and fo[5].size == 1
+    assert fo[6].kind == "counter"
+    assert not any(f.kind == "string" for f in fields)
+
+
+def test_short_real_codes_stay_text():
+    r = random.Random(6)
+    codes = [b"US", b"GB", b"DE", b"FR", b"JP", b"NL"]
+    data = b"".join(struct.pack("<I", i) + r.choice(codes) + b"\x00\x00" for i in range(300))
+    fields, _ = infer.infer_fields(data, 8)
+    fo = {f.offset: f for f in fields}
+    assert fo[4].kind == "string" and fo[4].size == 2
