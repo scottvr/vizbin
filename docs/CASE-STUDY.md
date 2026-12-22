@@ -504,7 +504,7 @@ readings in mind. Now look at the samples themselves, which
 start at `0x1cc6`, through the usual byte-oriented eyes:
 
 ```sh
-vizbin contact night_drive.orp --offset 0x1cc6 --length 44100 --modes gray,s16le -w 256 -o audio.bmp
+vizbin contact night_drive.orp --offset 0x1cc6 --length 44100 --modes gray,s16le -w 256 -o audio.png
 ```
 
 ![The same 44100 bytes as gray bytes (left) and as 16-bit samples (right)](images/case-study-audio.png)
@@ -587,22 +587,29 @@ has a `PLUG` chunk.**
 ## 9. Read the song's name and tempo
 
 The text view back in step 2 showed the song's title in `META` spaced out, a
-zero after every letter. Read as single-byte text, that's what you get:
+zero after every letter. The directory says the chunk's content is 89 bytes
+starting at `0x28`; a plain hex dump of the whole chunk, tag and length
+included, shows it best:
 
 ```sh
-vizbin inspect night_drive.orp --offset 0x28 --as a32
+vizbin dump night_drive.orp --offset 0x20 --length 100
 ```
 
 ```text
-offset 0x28 (40)
-  bytes  03 00 01 16 00 4e 00 69 00 67 00 68 00 74 00 20 00 44 00 72 00 69 00 76 00 65 00 02 0a 00 4a 00  |.....N.i.g.h.t. .D.r.i.v.e....J.|
-  a32    "\x03\x00\x01\x16\x00N\x00i\x00g\x00h\x00t\x00 \x00D\x00r\x00i\x00v\x00e\x00\x02\x0a\x00J"
+00000020  4d 45 54 41 59 00 00 00  03 00 01 16 00 4e 00 69  |METAY........N.i|
+00000030  00 67 00 68 00 74 00 20  00 44 00 72 00 69 00 76  |.g.h.t. .D.r.i.v|
+00000040  00 65 00 02 0a 00 4a 00  2e 00 20 00 4b 00 2e 00  |.e....J... .K...|
+00000050  03 2e 00 72 00 6f 00 75  00 67 00 68 00 20 00 6d  |...r.o.u.g.h. .m|
+00000060  00 69 00 78 00 2c 00 20  00 66 00 69 00 78 00 20  |.i.x.,. .f.i.x. |
+00000070  00 74 00 68 00 65 00 20  00 68 00 61 00 74 00 73  |.t.h.e. .h.a.t.s|
+00000080  00 00 00 00                                       |....|
 ```
 
 A letter, then a zero, for every character: UTF-16, little-endian, the usual
-text encoding on Windows. And there's a pattern in front of the text that
-matches the chunks we already know: a small count, then something per entry.
-Read the first five bytes as fields:
+text encoding on Windows. Three strings: a title, a name, and what reads like a
+note to self. And there's a pattern in front of the text that matches the
+chunks we already know: a small count, then something per entry. Read the first
+five bytes after the length as fields:
 
 ```sh
 vizbin inspect night_drive.orp --offset 0x28 --as u16,u8,u16 --endian le --record --count 1

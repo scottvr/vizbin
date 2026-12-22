@@ -67,6 +67,7 @@ vizbin
 |-- suggest    candidate widths, ranked by row coherence
 |-- inspect    map offsets <-> pixels; read bytes as typed values
 |-- find       list every offset where a pattern occurs
+|-- dump       hex dump a byte range, or save it to a file
 |-- inflate    test whether bytes at an offset are a zlib/gzip/deflate stream
 |-- checksum   test whether a stored value is a checksum of part of the file
 |-- infer      draft a record/field layout from repeating structure
@@ -115,7 +116,17 @@ vizbin render firmware.bin -m byteclass -o fw.svg
 
 SVG is sized by colour transitions, not pixels, so it's compact and sharp for
 *structured* renders (region maps, byte classes) — but a wall of high-entropy
-noise turns into one rect per pixel, so keep BMP (the default) for those.
+noise turns into one rect per pixel, so use PNG or BMP for those.
+
+Output **PNG** by naming the output `.png` (or `--format png`): the format every
+viewer, browser, Markdown page and image-reading tool opens, and much smaller
+than BMP. Any command that writes an image (`render`, `sweep`, `contact`,
+`diff`) picks PNG, SVG or BMP from the output's extension; BMP stays the default
+name.
+
+```sh
+vizbin render firmware.bin -w 256 -o fw.png
+```
 
 Don't know the offset? **Find it.** `--find` (or `--find-hex`) locates a pattern
 and windows the render around it (the match sits at the centre of the byte
@@ -346,6 +357,23 @@ vizbin find song.orp META TMAP TRKS
 #   'TRKS'  x2   0x98 0xca04
 vizbin find blob.bin --hex 89504e47     # patterns as hex bytes
 ```
+
+### dump (plain hex dump)
+
+Sometimes you just want the bytes. `dump` prints a classic hex dump (offset,
+16 bytes per row in two groups of 8, printable-ASCII gloss), 256 bytes unless
+you give `--length`; `-w` changes the row width:
+
+```sh
+vizbin dump song.orp --offset 0x20 --length 48
+#   00000020  4d 45 54 41 59 00 00 00  03 00 01 16 00 4e 00 69  |METAY........N.i|
+#   00000030  00 67 00 68 00 74 00 20  00 44 00 72 00 69 00 76  |.g.h.t. .D.r.i.v|
+#   00000040  00 65 00 02 0a 00 4a 00  2e 00 20 00 4b 00 2e 00  |.e....J... .K...|
+```
+
+With `-o`, the bytes are saved instead of printed (to the end of the file
+unless `--length` says otherwise), so a region can be studied on its own:
+`vizbin dump song.orp --offset 0x1cc6 --length 44100 -o vox.raw`.
 
 ### inflate (is this a compressed stream?)
 

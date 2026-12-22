@@ -8,6 +8,7 @@
     |-- suggest    candidate widths, ranked by row coherence
     |-- inspect    map offsets <-> pixels; read bytes as typed values
     |-- find       list every offset where a pattern occurs
+    |-- dump       hex dump a byte range, or save it to a file
     |-- inflate    test whether bytes at an offset are a zlib/gzip/deflate stream
     |-- checksum   test whether a stored value is a checksum of part of the file
     |-- infer      draft a record/field layout from repeating structure
@@ -106,8 +107,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="--term colour depth: auto (trust $COLORTERM), truecolor "
                         "(24-bit), or 256 (for terminals without truecolor, e.g. "
                         "macOS Terminal.app -- fixes wrong background / blinking)")
-    r.add_argument("--format", choices=["bmp", "svg"], default=None,
-                   help="output image format (default: bmp, or svg if -o ends .svg). "
+    r.add_argument("--format", choices=["bmp", "png", "svg"], default=None,
+                   help="output image format (default: from the -o extension, else bmp). "
                         "SVG is crisp/scalable — best for structured renders.")
     r.add_argument("--find", default=None,
                    help="locate a string and window the render around it "
@@ -215,7 +216,8 @@ def build_parser() -> argparse.ArgumentParser:
                    metavar="TYPES",
                    help="read the bytes at --offset as typed values: a comma list "
                         "of u8,i8,u16,i16,u32,i32,u64,i64,f32,f64, aN for N bytes "
-                        "of text, or wN for N bytes of UTF-16 text (bare --as: all numbers)")
+                        "of text, or wN for N bytes of UTF-16 text; text drops trailing "
+                        "NULs (bare --as: all numbers). For raw bytes, see `vizbin dump`")
     i.add_argument("--endian", choices=["le", "be", "both"], default="both",
                    help="byte order for --as (default: both)")
     i.add_argument("--hex", action="store_true",
@@ -240,6 +242,17 @@ def build_parser() -> argparse.ArgumentParser:
     fd.add_argument("--max", type=int, default=64,
                     help="most offsets to list per pattern (default 64; 0 = all)")
     fd.set_defaults(func=commands.cmd_find)
+
+    # dump
+    dp = add("dump", help="hex dump a byte range, or save it to a file")
+    dp.add_argument("input")
+    _add_region(dp)
+    dp.add_argument("-w", "--width", type=int, default=16,
+                    help="bytes per row (default 16)")
+    dp.add_argument("-o", "--output", default=None,
+                    help="write the raw bytes here instead of printing them "
+                         "(default length: to the end of the file)")
+    dp.set_defaults(func=commands.cmd_dump)
 
     # inflate
     fl = add("inflate", help="test whether bytes at an offset are a zlib/gzip/deflate stream")
@@ -273,7 +286,7 @@ def build_parser() -> argparse.ArgumentParser:
                         "shorter finds smaller shared runs, longer is faster")
     d.add_argument("-w", "--width", type=int, default=None,
                    help="diff-image width (with -o/--term)")
-    d.add_argument("-o", "--output", help="write a diff image (BMP)")
+    d.add_argument("-o", "--output", help="write a diff image (BMP; PNG or SVG by extension)")
     d.add_argument("--term", action="store_true",
                    help="render the diff image into the terminal")
     d.add_argument("--color", choices=["auto", "truecolor", "256"], default="auto",

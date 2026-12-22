@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import sys
 
-from vizbin import bmp, checksums, gif, layout, projections, streams
+from vizbin import bmp, checksums, gif, layout, png, projections, streams
 from vizbin.canvas import ContactStyle, Raster, contact_sheet, to_ansi_halfblocks, to_svg
 
 
@@ -101,10 +101,13 @@ def _want_truecolor(args) -> bool:
 
 
 def _write_image(path: str, raster: Raster) -> None:
-    """Write a raster as SVG (path ends .svg) or BMP (anything else)."""
-    if path.lower().endswith(".svg"):
+    """Write a raster as SVG (path ends .svg), PNG (.png) or BMP (anything else)."""
+    low = path.lower()
+    if low.endswith(".svg"):
         with open(path, "w") as fh:
             fh.write(to_svg(raster))
+    elif low.endswith(".png"):
+        png.write_rgb_png(path, bytes(raster.rgb), raster.width, raster.height)
     else:
         bmp.write_rgb_bmp(path, bytes(raster.rgb), raster.width, raster.height)
 
@@ -119,9 +122,10 @@ def _emit_render(args, data: bytes, raster: Raster, label: str,
               f"[{label}] -> terminal ({shown.width}x{shown.height})")
     else:
         out = _resolve_output(args, default_name)
-        # SVG when --format svg or the output path ends in .svg; BMP otherwise.
-        if getattr(args, "format", None) == "svg" and not out.lower().endswith(".svg"):
-            out = out.rsplit(".", 1)[0] + ".svg"
+        # --format svg/png (or the output's extension) picks the format; BMP otherwise.
+        fmt = getattr(args, "format", None)
+        if fmt in ("svg", "png") and not out.lower().endswith("." + fmt):
+            out = out.rsplit(".", 1)[0] + "." + fmt
         _write_image(out, raster)
         print(f"{args.input}: {len(data)} bytes -> {raster.width}x{raster.height} "
               f"[{label}] -> {out}")
@@ -232,6 +236,42 @@ def cmd_find(args) -> int:
     return 0 if found_any else 1
 
 
+def hex_rows(data: bytes, base: int = 0, width: int = 16) -> list[str]:
+    """Classic hex-dump lines: offset, bytes (grouped by 8), printable-ASCII gloss."""
+    lines = []
+    for i in range(0, len(data), width):
+        row = data[i:i + width]
+        cells = [f"{b:02x}" for b in row] + ["  "] * (width - len(row))
+        groups = [" ".join(cells[g:g + 8]) for g in range(0, width, 8)]
+        gloss = "".join(chr(b) if 0x20 <= b < 0x7F else "." for b in row)
+        lines.append(f"{base + i:08x}  {'  '.join(groups)}  |{gloss}|")
+    return lines
+
+
+def cmd_dump(args) -> int:
+    size = os.path.getsize(args.input)
+    if not 0 <= args.offset < size:
+        print(f"offset 0x{args.offset:x} is past the end of the file ({size} bytes)",
+              file=sys.stderr)
+        return 1
+    if args.width <= 0 or (args.length is not None and args.length <= 0):
+        print("--width and --length must be positive", file=sys.stderr)
+        return 1
+    length = args.length if args.length is not None else (None if args.output else 256)
+    data = load_region(args.input, args.offset, length)
+    if args.output:
+        with open(args.output, "wb") as fh:
+            fh.write(data)
+        print(f"wrote {len(data)} bytes (0x{args.offset:x}..0x{args.offset + len(data):x}) "
+              f"to {args.output}")
+        return 0
+    print("\n".join(hex_rows(data, args.offset, args.width)))
+    end = args.offset + len(data)
+    if end < size and args.length is None:
+        print(f"... {size - end} more bytes (--length to see more)")
+    return 0
+
+
 def cmd_inflate(args) -> int:
     size = os.path.getsize(args.input)
     if not 0 <= args.offset < size:
@@ -340,7 +380,7 @@ def cmd_sweep(args) -> int:
             os.path.join(args.outdir, default) if args.outdir else default)
         if args.outdir:
             os.makedirs(args.outdir, exist_ok=True)
-        bmp.write_rgb_bmp(out, bytes(raster.rgb), raster.width, raster.height)
+        _write_image(out, raster)
         print(f"  w{w:<6} {raster.width}x{raster.height} -> {out}")
     print(f"{args.input}: {len(widths)} widths [{mode}]")
     return 0
@@ -387,7 +427,7 @@ def cmd_contact(args) -> int:
     sheet = contact_sheet(tiles, style)
     default = out_name(args.input, kind="contact", mode=base_mode, suffix=vary)
     out = _resolve_output(args, default)
-    _write_image(out, sheet)  # BMP, or SVG if -o ends .svg
+    _write_image(out, sheet)  # BMP, or PNG/SVG by -o extension
     print(f"{args.input}: contact sheet {len(tiles)} tiles "
           f"({sheet.width}x{sheet.height}) -> {out}")
     return 0
@@ -943,7 +983,7 @@ def cmd_diff(args) -> int:
             print(f"  diff image -> terminal ({shown.width}x{shown.height})")
         else:
             out = args.output
-            _write_image(out, raster)  # BMP, or SVG if -o ends .svg
+            _write_image(out, raster)  # BMP, or PNG/SVG by -o extension
             print(f"  diff image -> {raster.width}x{raster.height} -> {out}")
     return 0
 

@@ -33,6 +33,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   plain or inverted.
 - **UTF-16 text in `--as`** -- `wN` reads N bytes as UTF-16 text in the chosen
   byte order, alongside `aN` for single-byte text. `--hex` shows the integers in hex.
+- **`dump`** -- `vizbin dump FILE --offset X --length N` prints a classic hex
+  dump (offset, bytes, ASCII gloss); `-o` saves the byte range to a file instead.
+- **PNG output** -- name an output `.png` (or `render --format png`) in `render`,
+  `sweep`, `contact` or `diff` for a standard, compact PNG, written with the
+  standard library's zlib.
+- **Worked case study** -- `docs/CASE-STUDY.md` reverse-engineers a fictional
+  retired sequencer's project format from start to finish with vizbin, with the
+  file generator (`examples/case-study/make_corpus.py`) as the answer key and a
+  finished reader (`examples/case-study/orrery.py`) that exports MIDI and WAV.
 
 ### Changed
 - **`diff` re-syncs after shifts of any size.** It used to cut both files into
