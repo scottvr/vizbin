@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **`chunks`** -- `vizbin chunks FILE --offset X` tests whether a chain of
+  tagged chunks starts at an offset: it tries tag-first and length-first
+  layouts, 16- and 32-bit lengths in either byte order, padding and per-chunk
+  trailers, then lists the longest chain it finds and why it ends. Works on
+  RIFF/WAV, AIFF/IFF, PNG and home-grown formats alike.
+
 ### Changed
 - **`infer` no longer calls small numbers "strings".** Narrow runs of printable
   bytes (under 4 columns) count as text only when letters, digits and spaces

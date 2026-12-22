@@ -236,6 +236,36 @@ offset 0x1cb4 (7348)
 `AUDI`, right where the rule said it would be, followed by its own length.
 The chunk structure is confirmed.
 
+Walking the rest by hand would work, but `chunks` does it in one step. It tries
+the common chunk layouts (tag or length first, 16- or 32-bit lengths in either
+byte order, padding, a trailing checksum) and keeps the one that explains the
+longest chain:
+
+```sh
+vizbin chunks night_drive.orp --offset 0x20
+```
+
+```text
+0x20: 7 chunks (tag, then u32le length; padded to 4)
+  #  offset  tag     length  payload  next
+  -  ------  ------  ------  -------  ------
+  0  0x20    'META'      89  0x28     0x84
+  1  0x84    'TMAP'      10  0x8c     0x98
+  2  0x98    'TRKS'     324  0xa0     0x1e4
+  3  0x1e4   'EVNT'    6856  0x1ec    0x1cb4
+  4  0x1cb4  'AUDI'   44110  0x1cbc   0xc90c
+  5  0xc90c  'PLUG'     216  0xc914   0xc9ec
+  6  0xc9ec  'META'      32  0xc9f4   0xca14
+  chain ends: no tag at 0xca14 (bytes e4 01 00 00)
+```
+
+It settles on the same rule we worked out, and finds the last chunk, `PLUG`.
+The seventh "chunk" is a different thing. It sits where the second copies of
+the tags begin, its "length" of 32 is the offset of the first `META` (`0x20`),
+and the walk dies right after it. A chain walker can't tell a table that starts
+with a tag from a chunk, so where a chain ends is as informative as the chain
+itself: the real chunks end at `0xc9ec`, and something else starts there.
+
 ## 5. Decode the header
 
 Back to the 32-byte header. Read it as fields this time: after the 4-byte magic,

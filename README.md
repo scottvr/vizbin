@@ -68,6 +68,7 @@ vizbin
 |-- inspect    map offsets <-> pixels; read bytes as typed values
 |-- find       list every offset where a pattern occurs
 |-- dump       hex dump a byte range, or save it to a file
+|-- chunks     test whether bytes form a chain of tagged chunks
 |-- inflate    test whether bytes at an offset are a zlib/gzip/deflate stream
 |-- checksum   test whether a stored value is a checksum of part of the file
 |-- infer      draft a record/field layout from repeating structure
@@ -377,6 +378,29 @@ vizbin dump song.orp --offset 0x20 --length 48
 With `-o`, the bytes are saved instead of printed (to the end of the file
 unless `--length` says otherwise), so a region can be studied on its own:
 `vizbin dump song.orp --offset 0x1cc6 --length 44100 -o vox.raw`.
+
+### chunks (is this a chain of tagged chunks?)
+
+Many formats are a run of chunks: a four-letter tag, a length, the payload,
+maybe padding or a checksum (RIFF/WAV, AIFF and IFF put the tag first; PNG puts
+the length first and a CRC after). Point `chunks` at where you think the first
+one starts. It tries the common layouts, keeps the one that explains the
+longest chain, lists the chunks, and says why the chain stops:
+
+```sh
+vizbin chunks image.png --offset 8
+#   0x8: 3 chunks (length, then tag; u32be length; no padding; 4-byte trailer per chunk)
+#     #  offset   tag     length  payload  next
+#     -  -------  ------  ------  -------  -------
+#     0  0x8      'IHDR'      13  0x10     0x21
+#     1  0x21     'IDAT'   77157  0x29     0x12d92
+#     2  0x12d92  'IEND'       0  0x12d9a  0x12d9e
+#     chain ends: reached the end of the data exactly
+```
+
+`--order`, `--len`, `--align` and `--trailer` pin down any part of the layout
+you already know. A chain that ends early is information too: something other
+than a chunk starts there.
 
 ### inflate (is this a compressed stream?)
 

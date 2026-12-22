@@ -272,6 +272,46 @@ def cmd_dump(args) -> int:
     return 0
 
 
+def cmd_chunks(args) -> int:
+    from vizbin import chunks
+    with open(args.input, "rb") as fh:
+        data = fh.read()
+    if not 0 <= args.offset < len(data):
+        print(f"offset 0x{args.offset:x} is past the end of the file ({len(data)} bytes)",
+              file=sys.stderr)
+        return 1
+    want = [lay for lay in chunks.layouts()
+            if (args.order is None or lay.order == args.order)
+            and (args.len_type is None
+                 or (f"u{lay.width * 8}{lay.endian}" == args.len_type))
+            and (args.align is None or lay.align == args.align)
+            and (args.trailer is None or lay.trailer == args.trailer)]
+    found = chunks.best(data, args.offset, want)
+    if found is None:
+        print(f"0x{args.offset:x}: no chunk chain starts here "
+              f"({len(want)} layouts tried)")
+        return 1
+    lay, got, why = found
+    print(f"0x{args.offset:x}: {len(got)} chunk{'s' if len(got) != 1 else ''} "
+          f"({lay.describe()})")
+    shown = got if args.max <= 0 else got[:args.max]
+    rows = [[str(i), f"0x{c.offset:x}", repr(c.tag), str(c.length),
+             f"0x{c.payload:x}", f"0x{c.end:x}"] for i, c in enumerate(shown)]
+    heads = ["#", "offset", "tag", "length", "payload", "next"]
+    widths = [max(len(r[k]) for r in [heads] + rows) for k in range(len(heads))]
+    for j, r in enumerate([heads] + rows):
+        print("  " + "  ".join(c.ljust(w) if k in (1, 2, 4, 5) or j == 0 else c.rjust(w)
+                               for k, (c, w) in enumerate(zip(r, widths, strict=True))).rstrip())
+        if j == 0:
+            print("  " + "  ".join("-" * w for w in widths))
+    if len(shown) < len(got):
+        print(f"  ... {len(got) - len(shown)} more")
+    print(f"  chain ends: {why}")
+    if len(got) == 1:
+        print("  (a single chunk proves little: almost any bytes fit some layout once)")
+    return 0
+
+
 def cmd_inflate(args) -> int:
     size = os.path.getsize(args.input)
     if not 0 <= args.offset < size:

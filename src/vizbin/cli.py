@@ -9,6 +9,7 @@
     |-- inspect    map offsets <-> pixels; read bytes as typed values
     |-- find       list every offset where a pattern occurs
     |-- dump       hex dump a byte range, or save it to a file
+    |-- chunks     test whether bytes form a chain of tagged chunks
     |-- inflate    test whether bytes at an offset are a zlib/gzip/deflate stream
     |-- checksum   test whether a stored value is a checksum of part of the file
     |-- infer      draft a record/field layout from repeating structure
@@ -253,6 +254,23 @@ def build_parser() -> argparse.ArgumentParser:
                     help="write the raw bytes here instead of printing them "
                          "(default length: to the end of the file)")
     dp.set_defaults(func=commands.cmd_dump)
+
+    # chunks
+    ch = add("chunks", help="test whether bytes form a chain of tagged chunks, and walk it")
+    ch.add_argument("input")
+    ch.add_argument("--offset", type=_auto_int, default=0,
+                    help="where the first chunk starts (accepts 0x..; default 0)")
+    ch.add_argument("--order", choices=["tag-len", "len-tag"], default=None,
+                    help="field order (default: try both)")
+    ch.add_argument("--len", dest="len_type", choices=["u16le", "u16be", "u32le", "u32be"],
+                    default=None, help="length field type (default: try all)")
+    ch.add_argument("--align", type=int, choices=[1, 2, 4], default=None,
+                    help="payload padding (default: try 1, 2 and 4)")
+    ch.add_argument("--trailer", type=int, choices=[0, 4], default=None,
+                    help="bytes after each payload, e.g. 4 for a CRC (default: try both)")
+    ch.add_argument("--max", type=int, default=64,
+                    help="most chunks to list (default 64; 0 = all)")
+    ch.set_defaults(func=commands.cmd_chunks)
 
     # inflate
     fl = add("inflate", help="test whether bytes at an offset are a zlib/gzip/deflate stream")
