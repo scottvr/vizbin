@@ -40,7 +40,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   size marked everything after it as changed. It now anchors on runs unique to
   the first file, extends them to the full shared stretch and diffs the gaps
   again, so every shift is re-synced and region edges are exact to the byte.
-  `--block` now sets the anchor length (8 to 64).
+  `--block` now sets the anchor length (8 to 64). After 8 MiB in a row with
+  nothing in common, the search stops and reports the rest as one change, which
+  keeps unrelated files fast.
 
 ### Removed
 - **Python 3.9 and 3.10 support** (end of life since October 2025 and October

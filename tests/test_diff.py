@@ -143,3 +143,18 @@ def test_several_shifts():
     r = bindiff.diff(a, b, block=16)
     tags = [(c.tag, c.a_lo if c.tag != "insert" else c.b_lo) for c in bindiff.changed_regions(r)]
     assert tags == [("insert", 5000), ("delete", 15000), ("insert", 25000 - 50 + 3)]
+
+
+def test_search_gives_up_on_long_unrelated_stretches(monkeypatch):
+    monkeypatch.setattr(bindiff, "_MAX_MISSES", 500)
+    a = _rand(8000, 13)
+    head, tail = b"\x00HEAD" + _rand(5, 16), _rand(10, 17)   # ends differ: no trimming
+    # a novel run shorter than the cap: still re-synced after it
+    short = head + a[:2000] + _rand(300, 14) + a[2000:] + tail
+    r = bindiff.diff(a, short, block=16)
+    assert ("insert", 2010, 300) in [(c.tag, c.b_lo, c.b_len) for c in bindiff.changed_regions(r)]
+    # longer than the cap: the search stops and the rest is one change
+    long = head + a[:2000] + _rand(3000, 15) + a[2000:] + tail
+    r = bindiff.diff(a, long, block=16)
+    last = bindiff.changed_regions(r)[-1]
+    assert (last.a_lo, last.b_lo, last.a_hi, last.b_hi) == (2000, 2010, len(a), len(long))

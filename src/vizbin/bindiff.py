@@ -10,7 +10,9 @@ in the same order in both files becomes the alignment. Each gap between runs is
 diffed again the same way, and identical bytes at the edges of a gap are
 trimmed, so the reported regions are exact to the byte and come out as
 replace / insert / delete. ``block`` sets the anchor length (clamped to 8..64),
-which trades sensitivity for speed.
+which trades sensitivity for speed. After 8 MiB of B in a row with nothing in
+common with A, the search stops and the rest of the gap is reported as one
+change, which bounds the work on unrelated files.
 """
 
 from __future__ import annotations
@@ -57,6 +59,7 @@ def _auto_block(size: int, target_blocks: int = 4096) -> int:
 
 
 _MAX_DEPTH = 8         # recursion limit for nested gaps
+_MAX_MISSES = 8 << 20  # stop looking after this many B positions in a row match nothing
 
 
 def _common_prefix(a: bytes, a0: int, a1: int, b: bytes, b0: int, b1: int) -> int:
@@ -94,12 +97,16 @@ def _runs(a: bytes, a0: int, a1: int, b: bytes, b0: int, b1: int,
     if not index:
         return []
     runs = []
-    j, stop = b0, b1 - k + 1
+    j, stop, misses = b0, b1 - k + 1, 0
     while j < stop:
         hit = index.get(b[j:j + k])
         if hit is None:
             j += 1
+            misses += 1
+            if misses > _MAX_MISSES:     # unrelated data: report the rest as changed
+                break
             continue
+        misses = 0
         n = _common_prefix(a, hit, a1, b, j, b1)
         runs.append((hit, j, n))
         j += n
