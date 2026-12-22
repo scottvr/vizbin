@@ -579,3 +579,350 @@ for f in untitled.orp glass_harbor.orp night_drive.orp; do echo "== $f"; vizbin 
 
 The flags were 0, 2 and 3. **Bit 0 means the file has audio; bit 1 means it
 has a `PLUG` chunk.**
+
+## 9. Read the song's name and tempo
+
+The text view back in step 2 showed the song's title in `META` spaced out, a
+zero after every letter. Read as single-byte text, that's what you get:
+
+```sh
+vizbin inspect night_drive.orp --offset 0x28 --as a32
+```
+
+```text
+offset 0x28 (40)
+  bytes  03 00 01 16 00 4e 00 69 00 67 00 68 00 74 00 20 00 44 00 72 00 69 00 76 00 65 00 02 0a 00 4a 00  |.....N.i.g.h.t. .D.r.i.v.e....J.|
+  a32    "\x03\x00\x01\x16\x00N\x00i\x00g\x00h\x00t\x00 \x00D\x00r\x00i\x00v\x00e\x00\x02\x0a\x00J"
+```
+
+A letter, then a zero, for every character: UTF-16, little-endian, the usual
+text encoding on Windows. And there's a pattern in front of the text that
+matches the chunks we already know: a small count, then something per entry.
+Read the first five bytes as fields:
+
+```sh
+vizbin inspect night_drive.orp --offset 0x28 --as u16,u8,u16 --endian le --record --count 1
+```
+
+```text
+offset 0x28 (40), stride 5, up to 1 records
+  #  offset  +0 u16le  +2 u8  +3 u16le
+  -  ------  --------  -----  --------
+  0  0x28           3      1        22
+```
+
+Three entries. The first has a 1 and then 22, and "Night Drive" is 11
+characters, 22 bytes in UTF-16. So each entry is a one-byte key, a two-byte
+length in bytes, then the text. `wN` reads N bytes as UTF-16:
+
+```sh
+vizbin inspect night_drive.orp --offset 0x2d --as w22 --endian le
+```
+
+```text
+offset 0x2d (45)
+  bytes  4e 00 69 00 67 00 68 00 74 00 20 00 44 00 72 00 69 00 76 00 65 00  |N.i.g.h.t. .D.r.i.v.e.|
+  w22    le "Night Drive"
+```
+
+The next entry starts right after, at `0x2d` + 22 = `0x43`, and the one after
+that at `0x43` + 3 + 10 = `0x50`:
+
+```sh
+vizbin inspect night_drive.orp --offset 0x43 --as u8,u16,w10 --endian le --record --count 1
+vizbin inspect night_drive.orp --offset 0x50 --as u8,u16,w46 --endian le --record --count 1
+```
+
+```text
+offset 0x43 (67), stride 13, up to 1 records
+  #  offset  +0 u8  +1 u16le  +3 w10le
+  -  ------  -----  --------  --------
+  0  0x43        2        10  "J. K."
+offset 0x50 (80), stride 49, up to 1 records
+  #  offset  +0 u8  +1 u16le  +3 w46le
+  -  ------  -----  --------  -------------------------
+  0  0x50        3        46  "rough mix, fix the hats"
+```
+
+That entry ends at `0x50` + 3 + 46 = `0x81`, exactly where step 4 found the
+chunk's 89 bytes ending. **Key 1 is the title, key 2 the artist, key 3 a
+note.** The empty project has two entries, and the artist is there with a
+length of 0, so a key is written even when its field is empty:
+
+```sh
+vizbin inspect untitled.orp --offset 0x28 --as u16,u8,u16,w16,u8,u16 --endian le --record --count 1
+```
+
+```text
+offset 0x28 (40), stride 24, up to 1 records
+  #  offset  +0 u16le  +2 u8  +3 u16le  +5 w16le    +21 u8  +22 u16le
+  -  ------  --------  -----  --------  ----------  ------  ---------
+  0  0x28           2      1        16  "Untitled"       2          0
+```
+
+`TMAP` is shorter. In `night_drive.orp` it's 10 bytes, and the count-first
+pattern fits it too:
+
+```sh
+vizbin inspect night_drive.orp --offset 0x8c --as u16,u32,u32 --endian le --record --count 1
+```
+
+```text
+offset 0x8c (140), stride 10, up to 1 records
+  #  offset  +0 u16le  +2 u32le  +6 u32le
+  -  ------  --------  --------  --------
+  0  0x8c           1         0    104000
+```
+
+One entry: 0 and 104000. In `glass_harbor.orp` the chunk is 26 bytes, enough
+for three:
+
+```sh
+vizbin inspect glass_harbor.orp --offset 0x88 --as a4,u32,u16 --endian le --record --count 1
+vizbin inspect glass_harbor.orp --offset 0x92 --as u32,u32 --endian le --record --count 3
+```
+
+```text
+offset 0x88 (136), stride 10, up to 1 records
+  #  offset  +0 a4   +4 u32le  +8 u16le
+  -  ------  ------  --------  --------
+  0  0x88    "TMAP"        26         3
+offset 0x92 (146), stride 8, up to 3 records
+  #  offset  +0 u32le  +4 u32le
+  -  ------  --------  --------
+  0  0x92           0     92000
+  1  0x9a       61440     96000
+  2  0xa2       92160     88000
+```
+
+The second column is a tempo in thousandths of a beat per minute: 92, 96 and 88
+BPM, all plausible, and stored that way so a tempo like 92.5 survives. The first
+column is when each tempo starts, in ticks. At 960 ticks per beat, 61440 is beat
+64 and 92160 is beat 96: if the song is in 4/4, bars 17 and 25. Tempo changes on
+8-bar boundaries are what a song looks like. **`TMAP` is a list of (tick, BPM × 1000).**
+`night_drive` runs at 104 BPM from the start.
+
+## 10. Open the plugin chunk
+
+The directory puts `PLUG` at 51468 (`0xc90c`), so its content starts at
+`0xc914`. The pattern from the other chunks, a count first, holds:
+
+```sh
+vizbin inspect night_drive.orp --offset 0xc914 --as u16,a4,u32 --endian le --record --count 1
+```
+
+```text
+offset 0xc914 (51476), stride 10, up to 1 records
+  #  offset  +0 u16le  +2 a4   +4 u32le
+  -  ------  --------  ------  --------
+  0  0xc914         2  "1BVR"       123
+```
+
+Two plugins. Then four letters, `1BVR`, and a length. The next bytes give the
+rest away to anyone who has seen them before:
+
+```sh
+vizbin inspect night_drive.orp --offset 0xc91e --as u8
+```
+
+```text
+offset 0xc91e (51486)
+  bytes  78 da 01 70 00 8f ff 70  |x..p...p|
+  u8     120
+```
+
+`78 da` is how a zlib stream usually begins. `inflate` tests that:
+
+```sh
+vizbin inflate night_drive.orp --offset 0xc91e -o rvb1.bin
+```
+
+```text
+0xc91e  zlib stream, 123 bytes (ends at 0xc999)
+  inflates to 112 bytes; adler-32 checks out
+  first block is stored: the data inside was not actually compressed
+  out    70 72 65 73 65 74 2d 35 32 35 36 34 32 33 31 00 79 8c 59 3f 22 b5 04 3f af 4c 8a 3d 4f e6 65 3f  |preset-52564231.y.Y?"..?.L.=O.e?|
+  wrote 112 bytes to rvb1.bin
+```
+
+It's a real zlib stream, it ends exactly 123 bytes later as the length said,
+and its checksum agrees. It's also not compressed: zlib gave up and stored the
+bytes as they were, which happens when data doesn't compress. That's also why
+the end of the file read as "code" to `profile` rather than "compressed".
+
+Inside is a name, `preset-52564231`, a zero, and 96 more bytes in which every
+fourth byte is `3d` to `3f`: the top byte of a small positive float. As 32-bit
+floats:
+
+```sh
+vizbin inspect rvb1.bin --offset 16 --as f32 --endian le --stride 4 --count 6
+```
+
+```text
+offset 0x10 (16), stride 4, up to 6 records
+  #  offset  f32le
+  --  ------  ---------
+   0  0x10       0.8498
+   1  0x14     0.518389
+   2  0x18    0.0675291
+   3  0x1c     0.898045
+   4  0x20     0.667767
+   5  0x24    0.0337005
+```
+
+With `--count 24`, all 24 land between 0 and 1: knob positions, normalised,
+the way plugin hosts usually store parameters. What do they mean? Only the plugin knew, and it's gone
+with the sequencer. What we *can* recover is which plugin it was. Read the four
+letters as a number, in hex:
+
+```sh
+vizbin inspect night_drive.orp --offset 0xc916 --as u32,u32 --endian le --hex --record --count 1
+```
+
+```text
+offset 0xc916 (51478), stride 8, up to 1 records
+  #  offset  +0 u32le    +4 u32le
+  -  ------  ----------  --------
+  0  0xc916  0x52564231      0x7b
+```
+
+`52564231` is the number in the preset's name, and as ASCII it spells `RVB1`.
+The ID is a four-letter code stored as a little-endian number, which is why it
+reads backwards as text. The second plugin starts where the first stream ends:
+
+```sh
+vizbin inspect night_drive.orp --offset 0xc999 --as a4,u32 --endian le --record --count 1
+vizbin inflate night_drive.orp --offset 0xc9a1
+```
+
+```text
+offset 0xc999 (51609), stride 8, up to 1 records
+  #  offset  +0 a4   +4 u32le
+  -  ------  ------  --------
+  0  0xc999  "PMOC"        75
+0xc9a1  zlib stream, 75 bytes (ends at 0xc9ec)
+  inflates to 64 bytes; adler-32 checks out
+  first block is stored: the data inside was not actually compressed
+  out    70 72 65 73 65 74 2d 34 33 34 66 34 64 35 30 00 26 06 c4 3e fe d8 1c 3f f5 7a 1d 3f 5c b0 14 3f  |preset-434f4d50.&..>...?.z.?\..?|
+```
+
+`PMOC` is `COMP` backwards, its preset name carries its ID, and 64 − 16 leaves
+48 bytes, 12 floats. The stream ends at `0xc9ec`, exactly where the directory
+begins. **`PLUG` is a count, then for each plugin a four-letter ID, a
+length, and a zlib stream holding a preset name and its parameters.** A reverb
+and a compressor, by the look of the names.
+
+## 11. The last four bytes
+
+Step 5 left four bytes at the end of the file that look random. Random-looking
+values at the end of a file are usually a checksum. `checksum` tests the common
+ones over the ranges such a field usually covers:
+
+```sh
+for f in untitled glass_harbor night_drive night_drive_v2; do echo "== $f.orp"; vizbin checksum $f.orp --at -4; done
+```
+
+```text
+== untitled.orp
+value at 0xdc: f1 27 8e 11
+  crc32  of 0x0..0xdc  everything before the field (le)
+  xor8   of 0x0..0xdc  everything before the field, inverted  [weak: 8-bit, 1 in 256 by chance]
+  (2 matches among 29 combinations)
+== glass_harbor.orp
+value at 0x37c4: f4 b7 6f 58
+  crc32  of 0x0..0x37c4  everything before the field (le)
+  (1 match among 29 combinations)
+== night_drive.orp
+value at 0xca34: b8 24 96 c8
+  crc32  of 0x0..0xca34  everything before the field (le)
+  (1 match among 29 combinations)
+== night_drive_v2.orp
+value at 0x12100: aa f6 85 de
+  crc32  of 0x0..0x12100  everything before the field (le)
+  (1 match among 29 combinations)
+```
+
+CRC-32 of everything before it, in all four files. The `xor8` hit in
+`untitled.orp` is the kind of coincidence a one-byte check produces about once
+in 256 tries, and it doesn't repeat in the other files. **The last four bytes
+are a CRC-32 of the rest of the file.** A reader can use it to tell a damaged
+project from a misread one. A writer would have to update it, or Orrery would
+probably refuse the file.
+
+## 12. Compare the two saves
+
+`night_drive_v2.orp` is a later save of the same song, 22220 bytes bigger. Step
+6 already caught a renamed track and a flipped switch by reading both. `diff`
+shows everything that changed, with offsets in both files:
+
+```sh
+vizbin diff night_drive.orp night_drive_v2.orp
+```
+
+```text
+night_drive.orp (51768 bytes) vs night_drive_v2.orp (73988 bytes)
+  69.8% identical (block 18); 9 changed region(s)
+    replace  A:0x0000000c-0x0000001b  B:0x0000000c-0x0000001b  (15 bytes)
+    replace  A:0x00000092-0x000000a1  B:0x00000092-0x000000a1  (15 bytes)
+    replace  A:0x00000124-0x00000127  B:0x00000124-0x00000127  (3 bytes)
+    replace  A:0x00000186-0x00000187  B:0x00000186-0x00000187  (1 bytes)
+    insert   A:                  —  B:0x000001d9-0x00000219  (+64 bytes)
+    replace  A:0x00001cb8-0x00001cbd  B:0x00001cf8-0x00001cfd  (5 bytes)
+    replace  A:0x0000c90a-0x0000c915  B:0x0000c94a-0x00011f7d  (22067 bytes)
+    insert   A:                  —  B:0x00012054-0x000120b8  (+100 bytes)
+    replace  A:0x0000ca0c-0x0000ca38  B:0x000120d8-0x00012104  (44 bytes)
+```
+
+With the map built so far, every line can be named:
+
+- **`0xc`–`0x1b`**: header fields: the directory offset at `0xc` (the
+  directory moved) and the save time at `0x18` (step 5's +8 and +20). The bytes
+  between them didn't change, but they're too short for `diff` to anchor on, so
+  it reports one region.
+- **`0x92`–`0xa1`**: the tempo (104000 → 106000 thousandths, 104 → 106 BPM),
+  the `TRKS` length and its track count.
+- **`0x124`**: three letters of track 2's name, `Keys` → `Pads`.
+- **`0x186`**: track 3's byte at +34, `Lead`'s switch.
+- **64 bytes inserted** into the track table: one more track record. `diff`
+  puts it at `0x1d9`, but the end of one record looks like the end of the next,
+  so any position in that stretch would explain the change equally well. On
+  the record grid (`0xa4` + 5 × 64) it's `0x1e4`: a sixth track, `Riser`.
+- **`0x1cf8`** in the new file: `AUDI`'s length and clip count. Everything from
+  here on sits 64 bytes later, and `diff` lines it up anyway.
+- **22067 bytes** where the old file's audio ended and `PLUG` began: a second
+  clip, plus `PLUG`'s new length and count.
+- **100 bytes inserted** before the directory: a third plugin.
+- **The directory and the CRC**, which change whenever anything does.
+
+The new clip and the new plugin read with the same commands as before:
+
+```sh
+vizbin inspect night_drive_v2.orp --offset 0x1cf4 --as a4,u32,u16 --endian le --record --count 1
+vizbin inspect night_drive_v2.orp --offset 0xc94a --as u32,u8,u8,u16 --endian le --record --count 1
+vizbin inspect night_drive_v2.orp --offset 0x12054 --as u32,u32 --endian le --hex --record --count 1
+```
+
+```text
+offset 0x1cf4 (7412), stride 10, up to 1 records
+  #  offset  +0 a4   +4 u32le  +8 u16le
+  -  ------  ------  --------  --------
+  0  0x1cf4  "AUDI"     66168         2
+offset 0xc94a (51530), stride 8, up to 1 records
+  #  offset  +0 u32le  +4 u8  +5 u8  +6 u16le
+  -  ------  --------  -----  -----  --------
+  0  0xc94a     11025      1     16         0
+offset 0x12054 (73812), stride 8, up to 1 records
+  #  offset   +0 u32le    +4 u32le
+  -  -------  ----------  --------
+  0  0x12054  0x44454c59      0x5b
+```
+
+Two clips now; the second is 11025 samples, a quarter of a second, right after
+the first clip's samples (`0xc90a` in the old file, plus the 64-byte shift),
+with the same 8-byte header. That confirms the clip layout: clips follow each
+other, each with its own header, and `Riser`'s +52 of 1 points at the second.
+The new plugin is `DELY` (presumably a delay) with a 91-byte stream.
+
+One thing the diff did *not* show: any change in `EVNT`. Nothing is reported
+between the track table and `AUDI`, so the notes are unchanged, just 64 bytes
+later. A byte-for-byte comparison would have called all of them changed.
