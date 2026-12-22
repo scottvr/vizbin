@@ -315,7 +315,8 @@ vizbin inspect song.orp --offset 0x24 --as u32,u16
 Types are `u8,i8,u16,i16,u32,i32,u64,i64,f32,f64`, plus `aN` for N bytes of
 text (`a4` for a tag, `a32` for a fixed-width name) and `wN` for N bytes of
 UTF-16 text in the chosen byte order (`w22` for an 11-character name). A bare
-`--as` shows every number type.
+`--as` shows every number type. `--hex` shows integers in hex, handy for offsets,
+flags and four-letter codes stored as numbers.
 
 Add `--stride N` to read the same offset down successive N-byte records, a
 column at a time (`--count`, default 16). With `--record`, the types are instead

@@ -828,10 +828,11 @@ def _inspect_typed(args) -> int:
         print(f"offset 0x{args.offset:x} ({args.offset}), stride {stride}, "
               f"up to {args.count} records")
         table = typed.record_table if record else typed.column_table
-        lines = table(data, 0, stride, args.count, names, endians, base=args.offset)
+        lines = table(data, 0, stride, args.count, names, endians, base=args.offset,
+                      hex_ints=args.hex)
     else:
         print(f"offset 0x{args.offset:x} ({args.offset})")
-        lines = typed.inspect_at(data, 0, names, endians)
+        lines = typed.inspect_at(data, 0, names, endians, hex_ints=args.hex)
     print("\n".join(lines))
     return 0
 

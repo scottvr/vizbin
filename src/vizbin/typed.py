@@ -96,7 +96,7 @@ def read(data: bytes, offset: int, name: str, endian: str = "le") -> Value:
     return struct.unpack_from(("<" if endian == "le" else ">") + code, data, offset)[0]
 
 
-def fmt(value: Value, name: str) -> str:
+def fmt(value: Value, name: str, hex_ints: bool = False) -> str:
     if value is None:
         return "-"
     if isinstance(value, str):
@@ -108,6 +108,8 @@ def fmt(value: Value, name: str) -> str:
         if value == 0 or 1e-4 <= abs(value) < 1e9:
             return f"{value:.6g}"
         return f"{value:.4e}"
+    if hex_ints and isinstance(value, int):
+        return f"-0x{-value:x}" if value < 0 else f"0x{value:x}"
     return str(value)
 
 
@@ -124,7 +126,8 @@ def label(name: str, endian: str) -> str:
     return f"{name}{endian}" if has_byte_order(name) else name
 
 
-def inspect_at(data: bytes, offset: int, names: list[str], endians: list[str]) -> list[str]:
+def inspect_at(data: bytes, offset: int, names: list[str], endians: list[str],
+               hex_ints: bool = False) -> list[str]:
     """Data-inspector lines for one offset: the raw bytes, then one line per type."""
     widest = max(size_of(n) for n in names)
     raw = data[offset:offset + max(8, min(widest, 32))]
@@ -133,9 +136,9 @@ def inspect_at(data: bytes, offset: int, names: list[str], endians: list[str]) -
     pad = max(5, max(len(n) for n in names))
     for n in names:
         if not has_byte_order(n):
-            lines.append(f"  {n:<{pad}}  {fmt(read(data, offset, n), n)}")
+            lines.append(f"  {n:<{pad}}  {fmt(read(data, offset, n), n, hex_ints)}")
         else:
-            cells = [f"{e} {fmt(read(data, offset, n, e), n):<22}" for e in endians]
+            cells = [f"{e} {fmt(read(data, offset, n, e), n, hex_ints):<22}" for e in endians]
             lines.append(f"  {n:<{pad}}  " + "".join(cells).rstrip())
     return lines
 
@@ -154,7 +157,8 @@ def _table(heads: list[str], rows: list[list[str]], left: set[int]) -> list[str]
 
 
 def column_table(data: bytes, offset: int, stride: int, count: int,
-                 names: list[str], endians: list[str], base: int = 0) -> list[str]:
+                 names: list[str], endians: list[str], base: int = 0,
+                 hex_ints: bool = False) -> list[str]:
     """One row per record (``offset + i*stride``); every type read at that same offset.
 
     ``base`` is added to displayed offsets when ``data`` is a region of a file.
@@ -168,7 +172,7 @@ def column_table(data: bytes, offset: int, stride: int, count: int,
         if all(v is None for v in vals):
             break
         rows.append([str(i), f"0x{base + off:x}"]
-                    + [fmt(v, n) for v, (n, _) in zip(vals, cols, strict=True)])
+                    + [fmt(v, n, hex_ints) for v, (n, _) in zip(vals, cols, strict=True)])
     text_cols = {2 + k for k, (n, _) in enumerate(cols) if n not in NUMERIC}
     return _table(["#", "offset"] + [label(n, e) for n, e in cols], rows, {1} | text_cols)
 
@@ -178,7 +182,8 @@ def record_size(names: list[str]) -> int:
 
 
 def record_table(data: bytes, offset: int, stride: int, count: int,
-                 names: list[str], endians: list[str], base: int = 0) -> list[str]:
+                 names: list[str], endians: list[str], base: int = 0,
+                 hex_ints: bool = False) -> list[str]:
     """One row per record; the types are consecutive fields within each record.
 
     Column headings carry each field's position in the record (``+4 u8``).
@@ -197,7 +202,7 @@ def record_table(data: bytes, offset: int, stride: int, count: int,
         if off < 0 or off + rel > len(data):
             break
         rows.append([str(i), f"0x{base + off:x}"]
-                    + [fmt(read(data, off + r, n, e), n) for r, n, e in cols])
+                    + [fmt(read(data, off + r, n, e), n, hex_ints) for r, n, e in cols])
     heads = ["#", "offset"] + [f"+{r} {label(n, e)}" for r, n, e in cols]
     text_cols = {2 + k for k, (_, n, _) in enumerate(cols) if n not in NUMERIC}
     return _table(heads, rows, {1} | text_cols)

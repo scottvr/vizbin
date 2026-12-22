@@ -210,3 +210,20 @@ def test_cli_wide_text_in_a_record(tmp_path, capsys):
                  "--endian", "le", "--record", "--count", "1"]) == 0
     out = capsys.readouterr().out
     assert '"J. K."' in out and "w10le" in out
+
+
+def test_hex_integers():
+    assert typed.fmt(255, "u8", hex_ints=True) == "0xff"
+    assert typed.fmt(-2, "i16", hex_ints=True) == "-0x2"
+    assert typed.fmt(1.5, "f32", hex_ints=True) == "1.5"
+    assert typed.fmt("RVB1", "a4", hex_ints=True) == '"RVB1"'
+
+
+def test_cli_hex(tmp_path, capsys):
+    path = str(tmp_path / "h.bin")
+    with open(path, "wb") as fh:
+        fh.write(struct.pack("<II", 0x52564231, 123))
+    assert main(["inspect", path, "--offset", "0", "--as", "u32,u32", "--endian", "le",
+                 "--hex", "--record", "--count", "1"]) == 0
+    out = capsys.readouterr().out
+    assert "0x52564231" in out and "0x7b" in out

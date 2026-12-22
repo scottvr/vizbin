@@ -32,7 +32,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   such a field usually covers (plus `--range START:END`), in either byte order,
   plain or inverted.
 - **UTF-16 text in `--as`** -- `wN` reads N bytes as UTF-16 text in the chosen
-  byte order, alongside `aN` for single-byte text.
+  byte order, alongside `aN` for single-byte text. `--hex` shows the integers in hex.
 
 ### Changed
 - **`diff` re-syncs after shifts of any size.** It used to cut both files into

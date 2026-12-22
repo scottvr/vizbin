@@ -218,6 +218,8 @@ def build_parser() -> argparse.ArgumentParser:
                         "of text, or wN for N bytes of UTF-16 text (bare --as: all numbers)")
     i.add_argument("--endian", choices=["le", "be", "both"], default="both",
                    help="byte order for --as (default: both)")
+    i.add_argument("--hex", action="store_true",
+                   help="with --as: show integers in hex (offsets, tags, flags)")
     i.add_argument("--stride", type=_auto_int, default=None,
                    help="with --as: read the same field down successive records "
                         "this many bytes apart, as a table")
