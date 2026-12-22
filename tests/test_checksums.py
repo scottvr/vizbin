@@ -61,4 +61,7 @@ def test_cli(tmp_path, capsys):
     assert main(["checksum", path, "--at", "0", "--algo", "crc32"]) == 1
     assert main(["checksum", path, "--at", "-4", "--algo", "md5"]) == 1
     assert main(["checksum", path, "--at", "-4", "--range", "nope"]) == 1
-    assert main(["checksum", path, "--list", "--at", "0"]) == 0
+    assert main(["checksum", "--list"]) == 0                 # needs no file
+    assert "crc32" in capsys.readouterr().out
+    assert main(["checksum", path]) == 1                     # --at missing
+    assert main(["checksum", "--at", "0"]) == 1              # file missing

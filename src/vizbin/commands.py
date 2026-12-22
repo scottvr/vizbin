@@ -266,6 +266,9 @@ def cmd_checksum(args) -> int:
         for name, (width, _) in checksums.ALGOS.items():
             print(f"{name:<14} {width * 8}-bit")
         return 0
+    if args.input is None or args.at is None:
+        print("checksum needs a file and --at OFFSET (or --list on its own)", file=sys.stderr)
+        return 1
     with open(args.input, "rb") as fh:
         blob = fh.read()
     at = args.at + len(blob) if args.at < 0 else args.at

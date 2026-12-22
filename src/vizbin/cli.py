@@ -254,8 +254,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     # checksum
     ck = add("checksum", help="test whether a stored value is a checksum of part of the file")
-    ck.add_argument("input")
-    ck.add_argument("--at", type=_auto_int, required=True,
+    ck.add_argument("input", nargs="?", help="the file (not needed with --list)")
+    ck.add_argument("--at", type=_auto_int, default=None,
                     help="offset of the suspected checksum field (negative counts from the end)")
     ck.add_argument("--algo", default=None,
                     help="comma-separated algorithms to try (default: all; see --list)")
