@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **GUID-tagged and nested chunks** -- `vizbin chunks` now also tries Wave64-style
+  layouts (16-byte GUID tags, 64-bit lengths that count the header, 8-byte
+  alignment) and walks chains inside chunks, after an optional form ID, so
+  container formats list as a tree (`0`, `0.1`, `0.1.3`, ...). New options:
+  `--tag 4|16`, `--depth N`; `--len` gains `u64le`/`u64be` and `--align` gains
+  `8`. A lone container whose children break off reports how far they got.
+
 ## [0.7.0] - 2026-12-22
 
 ### Added

@@ -1,6 +1,7 @@
 """Chunk-chain hypothesis tester (`vizbin chunks`)."""
 
 import struct
+import uuid
 import zlib
 
 from vizbin import chunks
@@ -71,3 +72,72 @@ def test_cli(tmp_path, capsys):
     one.write_bytes(_iff(PARTS[:1]))
     assert main(["chunks", str(one)]) == 0
     assert "single chunk proves little" in capsys.readouterr().out
+
+
+# --- GUID tags (Wave64-style) and nesting ---------------------------------
+
+
+RIFF64 = uuid.UUID("66666972-912e-11cf-a5d6-28db04c10000").bytes_le
+WAVE64 = uuid.UUID("65766177-acf3-11d3-8cd1-00c04f8edb8a").bytes_le
+FMT64 = uuid.UUID("20746d66-acf3-11d3-8cd1-00c04f8edb8a").bytes_le
+DATA64 = uuid.UUID("61746164-acf3-11d3-8cd1-00c04f8edb8a").bytes_le
+
+
+def _w64(guid, payload):
+    """Wave64 chunk: GUID, u64le length counting the 24-byte header, pad to 8."""
+    body = guid + struct.pack("<Q", 24 + len(payload)) + payload
+    return body + bytes(-len(body) % 8)
+
+
+def _wave64():
+    inner = WAVE64 + _w64(FMT64, bytes(16)) + _w64(DATA64, b"\x01\x02" * 51)
+    return _w64(RIFF64, inner)
+
+
+def test_guid_chain_nests_through_a_form_id():
+    lay, got, why = chunks.best(_wave64(), 0)
+    assert (lay.tag_len, lay.width, lay.inclusive) == (16, 8, True)
+    assert "end of the data exactly" in why
+    top = got[0]
+    assert top.tag.startswith("riff 66666972-912e-11cf")
+    assert top.form.startswith("wave 65766177")
+    assert [c.tag[:4] for c in top.children] == ["fmt ", "data"]
+    assert top.children[1].length == 102
+    assert chunks.count(got) == 3
+    assert [i for i, _, _ in chunks.flatten(got)] == ["0", "0.0", "0.1"]
+
+
+def test_wav_nests_through_WAVE():
+    fmt = struct.pack("<HHIIHH", 1, 1, 8000, 16000, 2, 16)
+    body = b"WAVE" + b"fmt " + struct.pack("<I", 16) + fmt + b"data" + struct.pack("<I", 6) + bytes(6)
+    wav = b"RIFF" + struct.pack("<I", len(body)) + body
+    lay, got, why = chunks.best(wav, 0)
+    assert got[0].tag == "RIFF" and got[0].form == "WAVE"
+    assert [c.tag for c in got[0].children] == ["fmt ", "data"]
+    assert chunks.best(wav, 0, depth=0)[1][0].children == []
+
+
+def test_form_id_must_look_like_a_tag():
+    # 4 non-ASCII bytes, then a valid chain: must not be taken as a form ID (or crash)
+    inner = b"\xff\xfe\x80\x81" + _iff([(b"KIDS", b"ab")], align=1)
+    data = _iff([(b"WRAP", inner)], align=1)
+    _, got, _ = chunks.best(data, 0)
+    assert got[0].tag == "WRAP" and got[0].form == "" and got[0].children == []
+
+
+def test_cli_nested_and_partial(tmp_path, capsys):
+    path = tmp_path / "f.w64"
+    path.write_bytes(_wave64())
+    assert main(["chunks", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "1 chunk, 2 more nested inside (16-byte GUID tag, then u64le length" in out
+    assert "0.1" in out and "form 'wave 65766177" in out
+    assert main(["chunks", str(path), "--tag", "4"]) == 1
+    # a container whose children break off partway: say how far they got
+    inner = _iff([(b"KIDS", b"abcd"), (b"MORE", b"efgh")], align=1) + b"\x00\x01\x02\x03junkjunk"
+    broken = tmp_path / "broken.bin"
+    broken.write_bytes(_iff([(b"WRAP", inner)], align=1))
+    assert main(["chunks", str(broken), "--len", "u32le", "--align", "1", "--trailer", "0",
+                 "--order", "tag-len"]) == 0
+    out = capsys.readouterr().out
+    assert "inside it: 2 chunks, then no tag at 0x" in out
