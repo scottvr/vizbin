@@ -491,12 +491,16 @@ offset 0x1cbc (7356), stride 10, up to 1 records
 ```
 
 A count of 1 (one clip, for the one audio track). Then **22050**, exactly half
-the header's sample rate of 44100: half a second of audio, counted in samples.
-Then **1** and **16**: one channel, 16 bits per sample. If that's right, the
-samples take 22050 × 2 bytes, and 2 + 8 + 44100 = 44110, the chunk's length to
-the byte.
+the header's sample rate of 44100. Then **1** and **16**: one channel, 16 bits
+per sample. If 22050 is the number of samples, they take 22050 × 2 bytes, and
+2 + 8 + 44100 = 44110, the chunk's length to the byte.
 
-That's a strong arithmetic case. Now look at the samples themselves, which
+That's a strong arithmetic case for 22050 being a count. What it doesn't settle
+is the clip's duration. 22050 is also a standard sample rate, so it could just
+as well be the clip's *own* rate, with the clip holding one second at that
+rate; the byte count would be identical. Played at the project's 44.1 kHz it's
+half a second; at its own rate, a full second, an octave lower. Keep both
+readings in mind. Now look at the samples themselves, which
 start at `0x1cc6`, through the usual byte-oriented eyes:
 
 ```sh
@@ -554,9 +558,9 @@ offset 0x1cc6 (7366), stride 2, up to 12 records
   11  0x1cdc     11
 ```
 
-So `AUDI` holds
-`Vox take 3`: half a second of mono 16-bit audio at 44.1 kHz, with a small
-header in front: sample count, channels, bits, and two reserved bytes.
+So `AUDI` holds `Vox take 3`: 22050 mono 16-bit samples, with a small header
+in front: sample count, channels, bits, and two reserved bytes. Played at the
+project's rate, that's half a second.
 
 That also settles the header's flags. `find` shows which files have which
 chunks:
@@ -917,7 +921,8 @@ offset 0x12054 (73812), stride 8, up to 1 records
   0  0x12054  0x44454c59      0x5b
 ```
 
-Two clips now; the second is 11025 samples, a quarter of a second, right after
+Two clips now; the second is 11025 samples (a quarter of a second at the
+project's rate, and again a standard sample rate in its own right), right after
 the first clip's samples (`0xc90a` in the old file, plus the 64-byte shift),
 with the same 8-byte header. That confirms the clip layout: clips follow each
 other, each with its own header, and `Riser`'s +52 of 1 points at the second.
@@ -998,13 +1003,15 @@ each file. Here's how the investigation did:
 | track names | UTF-8 | not determinable: every name is ASCII |
 | note duration "u32, or u16 + padding" | u32 | right to leave open |
 | clip header and samples | as found | right |
+| clip's first number: a sample count at the project's rate, or the clip's own rate | sample count; clips play at the project's rate | right reading, but the files couldn't rule out the other: both clips' lengths are standard rates |
 | `PLUG`: ID, length, zlib stream of name + floats | state compressed at the maximum level | right; zlib stored it because random-looking floats don't compress |
 
-Nothing was wrong; four things were unknowable from these four files, and the
+Nothing was wrong; five things were unknowable from these four files, and the
 investigation said so instead of guessing. That's the honest limit of reverse
 engineering from samples: you learn what the files exercise. A project with a
-soloed track, a hard-panned track, an accented track name or a very long note
-would have settled the rest, which is the usual next move when you can still make more files. When
+soloed track, a hard-panned track, an accented track name, a very long note or
+a clip of an odd length would have settled the rest, which is the usual next
+move when you can still make more files. When
 you can't, say what you don't know, the way the reader's neutral field names
 do.
 
