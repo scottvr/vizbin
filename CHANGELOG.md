@@ -6,20 +6,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Added
-- **`chunks`** -- `vizbin chunks FILE --offset X` tests whether a chain of
-  tagged chunks starts at an offset: it tries tag-first and length-first
-  layouts, 16- and 32-bit lengths in either byte order, padding and per-chunk
-  trailers, then lists the longest chain it finds and why it ends. Works on
-  RIFF/WAV, AIFF/IFF, PNG and home-grown formats alike.
-
-### Changed
-- **`infer` no longer calls small numbers "strings".** Narrow runs of printable
-  bytes (under 4 columns) count as text only when letters, digits and spaces
-  dominate; values that merely land in the printable range (MIDI pitch and
-  velocity, small counts) are reported as separate one-byte fields, and no
-  longer get swallowed into a neighbouring counter.
-
 ## [0.7.0] - 2026-12-22
 
 ### Added
@@ -59,7 +45,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   file generator (`examples/case-study/make_corpus.py`) as the answer key and a
   finished reader (`examples/case-study/orrery.py`) that exports MIDI and WAV.
 
+- **`chunks`** -- `vizbin chunks FILE --offset X` tests whether a chain of
+  tagged chunks starts at an offset: it tries tag-first and length-first
+  layouts, 16- and 32-bit lengths in either byte order, padding and per-chunk
+  trailers, then lists the longest chain it finds and why it ends. Works on
+  RIFF/WAV, AIFF/IFF, PNG and home-grown formats alike.
+
 ### Changed
+- **`infer` no longer calls small numbers "strings".** Narrow runs of printable
+  bytes (under 4 columns) count as text only when letters, digits and spaces
+  dominate; values that merely land in the printable range (MIDI pitch and
+  velocity, small counts) are reported as separate one-byte fields, and no
+  longer get swallowed into a neighbouring counter.
 - **`diff` re-syncs after shifts of any size.** It used to cut both files into
   blocks at fixed offsets, so an insertion that wasn't a multiple of the block
   size marked everything after it as changed. It now anchors on runs unique to
