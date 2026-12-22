@@ -141,3 +141,28 @@ def test_cli_nested_and_partial(tmp_path, capsys):
                  "--order", "tag-len"]) == 0
     out = capsys.readouterr().out
     assert "inside it: 2 chunks, then no tag at 0x" in out
+
+
+def test_empty_container_shows_its_form():
+    data = _w64(RIFF64, WAVE64 + _w64(RIFF64, WAVE64) + _w64(FMT64, bytes(8)))
+    _, got, _ = chunks.best(data, 0)
+    assert got[0].children[0].form.startswith("wave ")
+    assert got[0].children[0].children == []
+
+
+def test_guid_container_beats_a_bogus_four_letter_reading(tmp_path, capsys):
+    # 'riff' + the GUID's next two bytes also read as a four-letter tag with a
+    # u16le length of 37166; on a file that big both readings find one chunk,
+    # and the one that accounts for every byte must win
+    kids = _w64(FMT64, bytes(16)) + _w64(DATA64, bytes(40000))
+    inner = WAVE64 + kids + b"\x00" * 24 + b"junk" * 6     # children break off
+    data = _w64(RIFF64, inner)
+    assert len(data) > 37166 + 6
+    lay, got, why = chunks.best(data, 0)
+    assert lay.tag_len == 16 and "end of the data exactly" in why
+    path = tmp_path / "f.w64"
+    path.write_bytes(data)
+    assert main(["chunks", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "inside it (after form 'wave 65766177" in out
+    assert "2 chunks, then no tag at 0x" in out

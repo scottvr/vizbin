@@ -134,6 +134,9 @@ def _nest(data: bytes, chunks: list[Chunk], lay: Layout, depth: int) -> int:
     total = 0
     for c in chunks:
         total += 1
+        if c.length == lay.tag_len and _tagish(data[c.payload:c.payload + c.length]):
+            c.form = tag_name(data[c.payload:c.payload + c.length])   # an empty list
+            continue
         if depth <= 0 or c.length < lay.head:
             continue
         stop = c.payload + c.length
