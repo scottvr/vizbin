@@ -713,7 +713,7 @@ vizbin inspect night_drive.orp --offset 0xc914 --as u16,a4,u32 --endian le --rec
 
 ```text
 offset 0xc914 (51476), stride 10, up to 1 records
-  #  offset  +0 u16le  +2 a4   +4 u32le
+  #  offset  +0 u16le  +2 a4   +6 u32le
   -  ------  --------  ------  --------
   0  0xc914         2  "1BVR"       123
 ```
@@ -761,13 +761,13 @@ vizbin inspect rvb1.bin --offset 16 --as f32 --endian le --stride 4 --count 6
 ```text
 offset 0x10 (16), stride 4, up to 6 records
   #  offset  f32le
-  --  ------  ---------
-   0  0x10       0.8498
-   1  0x14     0.518389
-   2  0x18    0.0675291
-   3  0x1c     0.898045
-   4  0x20     0.667767
-   5  0x24    0.0337005
+  -  ------  ---------
+  0  0x10       0.8498
+  1  0x14     0.518389
+  2  0x18    0.0675291
+  3  0x1c     0.898045
+  4  0x20     0.667767
+  5  0x24    0.0337005
 ```
 
 With `--count 24`, all 24 land between 0 and 1: knob positions, normalised,
@@ -1000,11 +1000,11 @@ each file. Here's how the investigation did:
 | clip header and samples | as found | right |
 | `PLUG`: ID, length, zlib stream of name + floats | state compressed at the maximum level | right; zlib stored it because random-looking floats don't compress |
 
-Nothing was wrong; three things were unknowable from these four files, and the
+Nothing was wrong; four things were unknowable from these four files, and the
 investigation said so instead of guessing. That's the honest limit of reverse
 engineering from samples: you learn what the files exercise. A project with a
-soloed track, a hard-panned track or an accented track name would have settled
-the rest, which is the usual next move when you can still make more files. When
+soloed track, a hard-panned track, an accented track name or a very long note
+would have settled the rest, which is the usual next move when you can still make more files. When
 you can't, say what you don't know, the way the reader's neutral field names
 do.
 

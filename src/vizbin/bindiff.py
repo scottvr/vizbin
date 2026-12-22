@@ -1,20 +1,16 @@
 """Structural / visual diff of two binaries.
 
 Naive byte-by-byte comparison is useless the moment one file has an insertion or
-deletion: everything after the shift reads as "changed". So we diff at the
-*block* level with :class:`difflib.SequenceMatcher` (pure stdlib), which finds the
-longest matching block runs and reports the gaps as replace / insert / delete --
-surviving shifts the way ``cmp`` can't. Blocks are hashed by identity (their raw
-bytes), and the block size scales with file size so the matcher stays fast.
-
-Blocks cut at fixed offsets only survive a shift that is a multiple of the
+deletion: everything after the shift reads as "changed". Cutting both files
+into blocks at fixed offsets only helps when the shift is a multiple of the
 block size, so the matching is anchored on content instead: short runs that
 occur exactly once in A are looked up at every position of B, each hit is
-extended to the full length the two files share, and the longest chain of runs
+extended to the full length the two files share, and the heaviest chain of runs
 in the same order in both files becomes the alignment. Each gap between runs is
 diffed again the same way, and identical bytes at the edges of a gap are
-trimmed, so the reported regions are exact to the byte. ``block`` sets the
-anchor length (clamped to 8..64), which trades sensitivity for speed.
+trimmed, so the reported regions are exact to the byte and come out as
+replace / insert / delete. ``block`` sets the anchor length (clamped to 8..64),
+which trades sensitivity for speed.
 """
 
 from __future__ import annotations

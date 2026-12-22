@@ -227,7 +227,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="with --stride/--record: how many records to read (default 16)")
     i.add_argument("--record", action="store_true",
                    help="with --as: the types are consecutive fields of one record "
-                        "(e.g. --as u32,u8,u8,u16,u32); stride defaults to their total size")
+                        "(e.g. --as a4,u32,u16); stride defaults to their total size")
     i.set_defaults(func=commands.cmd_inspect)
 
     # find
