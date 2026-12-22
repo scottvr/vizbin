@@ -89,7 +89,10 @@ vizbin render foo.bin -w 128 -m entropy --window 512
 
 New to it? Start with the [exploration guide](https://github.com/scottvr/vizbin/blob/main/docs/QUICKSTART-TUTORIAL.md) — a
 guided tour of small experiments that show what vizbin can see, and how changing
-one assumption changes the picture.
+one assumption changes the picture. Then read the
+[case study](https://github.com/scottvr/vizbin/blob/main/docs/CASE-STUDY.md): one
+realistic job done start to finish, reverse-engineering a (fictional) retired
+sequencer's project files into a working reader that exports MIDI and WAV.
 
 Stay in the terminal — `--term` renders straight into the console with 24-bit
 ANSI colour and Unicode half-blocks (two pixels per character cell), no file and

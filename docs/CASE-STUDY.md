@@ -25,10 +25,10 @@ cd examples/case-study/corpus
 ```
 
 ```text
-     224  untitled.orp
-   51768  night_drive.orp
-   73988  night_drive_v2.orp
-   14280  glass_harbor.orp
+     224  examples/case-study/corpus/untitled.orp
+   51768  examples/case-study/corpus/night_drive.orp
+   73988  examples/case-study/corpus/night_drive_v2.orp
+   14280  examples/case-study/corpus/glass_harbor.orp
 ```
 
 Four files: an almost-empty project, two songs, and a later save of one of
@@ -37,20 +37,22 @@ big file and two closely related files each answer different questions.
 
 ## 1. Fingerprint everything
 
-Start with the cheapest question: what kind of thing is this?
+Start with the cheapest question: what kind of thing is this? `profile` gives a
+fingerprint of each file; its first two lines are the headline:
 
 ```sh
-vizbin profile *.orp
+vizbin profile untitled.orp night_drive.orp glass_harbor.orp | grep -A1 'bytes$'
 ```
 
 ```text
 untitled.orp:  224 bytes
   entropy 3.10 bits/byte   printable 28%   distinct 46/256   head 4f52525903000000
+--
 night_drive.orp:  51768 bytes
   entropy 7.47 bits/byte   printable 28%   distinct 256/256   head 4f52525903000300
+--
 glass_harbor.orp:  14280 bytes
-  entropy 4.28 bits/byte   printable 27%   distinct 249/256   head 4f52525903000200
-...
+  entropy 4.28 bits/byte   printable 27%   distinct 250/256   head 4f52525903000200
 ```
 
 Three things show up immediately:
@@ -127,6 +129,8 @@ vizbin infer night_drive.orp --offset 0x1e4 --length 0x1a00
 ```
 
 ```text
+night_drive.orp: 51768 bytes -> 256x203 [gray] -> overview.svg
+night_drive.orp:
 stride 12 bytes (period @ 12 (autocorr 0.70, 42% constant columns)); 554 complete records
 
    offset  size  kind      conf  evidence
@@ -136,6 +140,8 @@ stride 12 bytes (period @ 12 (autocorr 0.70, 42% constant columns)); 554 complet
   0x0006     2  counter   1.00  monotonic 16-bit int (little-endian), e.g. 0..3
   0x0008     2  bytes     0.40  low-entropy varying (~2.2 bits/byte)
   0x000a     2  reserved  1.00  constant zero (padding/reserved)
+
+  5 fields covering 12/12 bytes
 ```
 
 A 12-byte record (`suggest` ranked width 12 first for the whole file, too).
@@ -523,15 +529,22 @@ vizbin profile night_drive.orp
 ```
 
 ```text
+night_drive.orp:  51768 bytes
+  entropy 7.47 bits/byte   printable 28%   distinct 256/256   head 4f52525903000300
+  byte-classes: nul 8%  whitespace 5%  ascii 25%  control 18%  high 43%
+  record stride: 4  (try: vizbin infer night_drive.orp)
   regions (3):
     0x00000000      8192  binary     entropy 3.77
     0x00002000     43008  pcm16le    entropy 7.32
     0x0000c800       568  code       entropy 6.95
 ```
 
-High entropy, but smooth when read as 16-bit little-endian samples: `pcm16le`.
-(Regions are measured in 1 KB windows, so the boundaries are approximate; the
-directory has the exact ones.)
+The regions are the interesting part. The middle one is high entropy, but
+smooth when read as 16-bit little-endian samples: `pcm16le`. (Regions are
+measured in 1 KB windows, so the boundaries are approximate; the directory has
+the exact ones. The whole-file "record stride: 4" is a guess over a file that
+mixes several kinds of data; step 3 already found the note records' real size
+by measuring just their table.)
 
 The values agree. The first samples ramp up from silence, the start of a
 fade-in:
