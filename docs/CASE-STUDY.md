@@ -926,3 +926,108 @@ The new plugin is `DELY` (presumably a delay) with a 91-byte stream.
 One thing the diff did *not* show: any change in `EVNT`. Nothing is reported
 between the track table and `AUDI`, so the notes are unchanged, just 64 bytes
 later. A byte-for-byte comparison would have called all of them changed.
+
+## 13. Write the reader
+
+Every chunk is now accounted for, and so is every byte between them. The reader
+is a translation of the steps above into Python, standard library only:
+[`examples/case-study/orrery.py`](../examples/case-study/orrery.py). It reads
+the header, checks the CRC, finds the chunks through the directory (and checks
+that each entry points at a chunk with the same tag and length), then decodes
+each chunk the way the steps did. Anything it couldn't pin down keeps a neutral
+name: the two per-track switches are `switch_34` and `switch_35`, and the
+colour number stays a number. Track names were plain ASCII in every file, so
+it decodes them as UTF-8, which reads ASCII the same and handles accents if a
+project has them.
+
+The point of the exercise was getting the songs out, so it also exports them:
+a Standard MIDI File with the tempo map, track names and notes; a WAV file per
+audio clip; and a JSON file with everything else, including the mixer settings
+and plugin parameters for re-creating the mix by hand.
+
+```sh
+python ../orrery.py night_drive_v2.orp -o v2out
+```
+
+```text
+night_drive_v2.orp: 'Night Drive' by J. K.
+  saved 1334900000  44100 Hz  960 ppq  crc ok
+  notes: rough mix, fix the hats
+  tempo: 106 BPM @ 0
+  track 'Drums'        224 notes  -2.5 dB  pan +0
+  track 'Bass'         128 notes  -4.0 dB  pan -120
+  track 'Pads'         96 notes   -8.0 dB  pan +250
+  track 'Lead'         123 notes  -6.0 dB  pan -300  switch A
+  track 'Vox take 3'   clip 0     -3.0 dB  pan +0
+  track 'Riser'        clip 1     -10.0 dB  pan +0
+  clip 0: 22050 samples (0.500 s), 1 ch, 16-bit
+  clip 1: 11025 samples (0.250 s), 1 ch, 16-bit
+  plugin RVB1 preset 'preset-52564231', 24 params
+  plugin COMP preset 'preset-434f4d50', 12 params
+  plugin DELY preset 'preset-44454c59', 16 params
+  wrote v2out/song.mid
+  wrote v2out/clip0_Vox_take_3.wav
+  wrote v2out/clip1_Riser.wav
+  wrote v2out/project.json
+```
+
+All four files read without complaint and all four CRCs check out, which is
+the strongest evidence available without the original program: a misread
+length or offset anywhere would have broken the chunk walk, the directory
+check or the note ranges. The MIDI file is a standard type-1 file at 960
+ticks per beat, which sequencers import directly. Each note track goes to its
+own MIDI channel in track order, so the drums land on channel 1,
+not the General MIDI drum channel 10; that's the reader's choice, not
+something the format says, and easy to change on import.
+
+## 14. Check the answers
+
+Now open the answer key, [`make_corpus.py`](../examples/case-study/make_corpus.py).
+Its docstring describes the format, and its last lines list what went into
+each file. Here's how the investigation did:
+
+| finding | the key says | verdict |
+|---|---|---|
+| header fields, chunk layout, 4-byte padding, directory | as found | right |
+| last four bytes: CRC-32 of everything before | as found | right |
+| `META`: key, byte length, UTF-16LE text; 1 title, 2 artist, 3 note | 3 is "comment" | right |
+| `TMAP`: (tick, BPM × 1000) | as found | right |
+| track +33 "probably a colour" | palette index | right guess |
+| track +34 and +35 "mute or solo, probably one each" | +34 mute, +35 solo | right guess; which was which couldn't be told, since only +34 is ever set |
+| track pan "negative left, positive right" | signed, −1000 to 1000 | consistent; the key doesn't say which side is negative, and the scale was unknowable, since no file pans hard |
+| track names | UTF-8 | not determinable: every name is ASCII |
+| note duration "u32, or u16 + padding" | u32 | right to leave open |
+| clip header and samples | as found | right |
+| `PLUG`: ID, length, zlib stream of name + floats | state compressed at the maximum level | right; zlib stored it because random-looking floats don't compress |
+
+Nothing was wrong; three things were unknowable from these four files, and the
+investigation said so instead of guessing. That's the honest limit of reverse
+engineering from samples: you learn what the files exercise. A project with a
+soloed track, a hard-panned track or an accented track name would have settled
+the rest, which is the usual next move when you can still make more files. When
+you can't, say what you don't know, the way the reader's neutral field names
+do.
+
+## What it took
+
+Looking back, each kind of question had its tool:
+
+- **What is this?** `profile` for entropy, byte classes and regions;
+  `render -m text` and contact sheets to see text and structure at a glance.
+- **Where is it?** `find` for every occurrence of a tag; the directory, once
+  found, for exact boundaries.
+- **What are these bytes?** `inspect --as` to read them as integers, floats or
+  text (`aN`, `wN` for UTF-16, `--hex` for codes), down a column with
+  `--stride` or as whole records with `--record`.
+- **How big is a record?** `infer`, which also drafted the note fields.
+- **Is this audio?** `-m s16le` to see samples, `profile` to label them.
+- **Is this compressed?** `inflate`, which says where a stream ends and whether
+  it really decompresses.
+- **Is this a checksum?** `checksum`, which tries the usual algorithms over the
+  usual ranges.
+- **What changed?** `diff` between two saves, which lines files up even when
+  everything after an edit has moved.
+
+None of the steps needed a disassembler or the original program. They needed a
+few files, a way to look at them, and the discipline to believe only what the
+tools showed.
