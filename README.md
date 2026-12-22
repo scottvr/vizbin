@@ -67,6 +67,8 @@ vizbin
 |-- suggest    candidate widths, ranked by row coherence
 |-- inspect    map offsets <-> pixels; read bytes as typed values
 |-- find       list every offset where a pattern occurs
+|-- inflate    test whether bytes at an offset are a zlib/gzip/deflate stream
+|-- checksum   test whether a stored value is a checksum of part of the file
 |-- infer      draft a record/field layout from repeating structure
 |-- profile    structural fingerprint (entropy, byte classes, regions)
 |-- diff       structural/visual diff of two binaries
@@ -311,8 +313,9 @@ vizbin inspect song.orp --offset 0x24 --as u32,u16
 ```
 
 Types are `u8,i8,u16,i16,u32,i32,u64,i64,f32,f64`, plus `aN` for N bytes of
-text (`a4` for a tag, `a32` for a fixed-width name). A bare `--as` shows every
-number type.
+text (`a4` for a tag, `a32` for a fixed-width name) and `wN` for N bytes of
+UTF-16 text in the chosen byte order (`w22` for an 11-character name). A bare
+`--as` shows every number type.
 
 Add `--stride N` to read the same offset down successive N-byte records, a
 column at a time (`--count`, default 16). With `--record`, the types are instead
@@ -342,6 +345,46 @@ vizbin find song.orp META TMAP TRKS
 #   'TRKS'  x2   0x98 0xca04
 vizbin find blob.bin --hex 89504e47     # patterns as hex bytes
 ```
+
+### inflate (is this a compressed stream?)
+
+Two bytes like `78 9c` or `78 da` often start a zlib stream, and `1f 8b` a gzip
+one. `inflate` tests the guess at an offset: it says whether a stream really
+starts there, exactly where it ends, what it inflates to, and whether its
+checksum agrees. `-o` saves the inflated bytes, so every other command can work
+on them:
+
+```sh
+vizbin inflate song.orp --offset 0xc91e -o state.bin
+#   0xc91e  zlib stream, 123 bytes (ends at 0xc999)
+#     inflates to 112 bytes; adler-32 checks out
+#     first block is stored: the data inside was not actually compressed
+#     out    70 72 65 73 65 74 2d 35 ...  |preset-5...|
+#     wrote 112 bytes to state.bin
+```
+
+`--format zlib|gzip|raw` overrides the guess from the first bytes. A raw
+deflate stream has no checksum, so a raw "success" is weaker evidence.
+
+### checksum (is this value a checksum?)
+
+Four bytes at the end of a file, or a slot in a header, that change whenever
+anything else does are probably a checksum. `checksum` tests that: it computes
+common checksums (CRC-32, Adler-32, CRC-16, Fletcher-16, byte and word sums,
+XOR) over the ranges such a field usually covers (everything before it,
+everything after it, the whole file with the field zeroed or skipped) and lists
+the ones equal to the stored value, in either byte order, plain or inverted:
+
+```sh
+vizbin checksum song.orp --at -4          # negative offsets count from the end
+#   value at 0xca34: b8 24 96 c8
+#     crc32  of 0x0..0xca34  everything before the field (le)
+#     (1 match among 29 combinations)
+```
+
+`--range START:END` adds a range of your own (repeatable), `--algo crc32,sum16`
+narrows the search, and `--list` shows the algorithms. Matches on checksums
+shorter than 32 bits are flagged as weak, since they happen by chance.
 
 ### infer (draft a record layout)
 
@@ -460,9 +503,10 @@ vizbin profile corpus/*.bin --json | \
 
 ### diff (structural / visual binary diff)
 
-`diff` compares two binaries at the **block** level (via `difflib`), so it
-survives insertions and deletions the way `cmp` can't — a few bytes added near
-the top of `firmware_v2` won't paint the whole rest of the file as "changed":
+`diff` aligns two binaries on the content they share, so it survives
+insertions and deletions the way `cmp` can't — a few bytes added near the top of
+`firmware_v2` won't paint the whole rest of the file as "changed", whatever their
+length:
 
 ```sh
 vizbin diff firmware_v1.bin firmware_v2.bin
@@ -484,10 +528,12 @@ vizbin diff firmware_v1.bin firmware_v2.bin --term        # or -o diff.bmp
 vizbin diff a.bin b.bin --json                            # machine-readable
 ```
 
-Matching is block-level, so an insertion is re-synced only when the tail stays
-block-aligned. If an odd-sized insertion smears the diff into many `replace`
-regions, set `--block` to a size that divides the shift (or a small value like
-`--block 4`) to recover the clean picture.
+Matching anchors on short runs that occur once in the first file, extends each
+hit to the full stretch both files share, and diffs the gaps between those
+stretches again, so several shifts of any size are each re-synced and every
+region's edges are exact to the byte. `--block` sets the anchor length (8 to
+64; by default it scales with file size): shorter finds smaller shared runs
+between changes, longer is faster on big files.
 
 ### bmp / unbmp (reversible payload mode)
 

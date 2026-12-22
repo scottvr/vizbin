@@ -190,3 +190,23 @@ def test_find_hex_max_and_misses(tmp_path, capsys):
     assert "x0" in capsys.readouterr().out
     assert main(["find", path, "--hex", "zz"]) == 1
     assert "not valid hex" in capsys.readouterr().err
+
+
+def test_wide_text_both_byte_orders():
+    le = "Night".encode("utf-16-le") + b"\x00\x00"
+    assert typed.read(le, 0, "w12", "le") == "Night"
+    assert typed.read("Hi".encode("utf-16-be"), 0, "w4", "be") == "Hi"
+    assert typed.has_byte_order("w4") and not typed.has_byte_order("a4")
+    assert typed.read("a\\b".encode("utf-16-le"), 0, "w6", "le") == "a\\\\b"
+    assert typed.read(b"\x01\x00A\x00", 0, "w4", "le") == "\\u0001A"
+    assert typed.parse_types("u8,w22") == ["u8", "w22"]
+
+
+def test_cli_wide_text_in_a_record(tmp_path, capsys):
+    path = str(tmp_path / "m.bin")
+    with open(path, "wb") as fh:
+        fh.write(b"\x01" + struct.pack("<H", 10) + "J. K.".encode("utf-16-le"))
+    assert main(["inspect", path, "--offset", "0", "--as", "u8,u16,w10",
+                 "--endian", "le", "--record", "--count", "1"]) == 0
+    out = capsys.readouterr().out
+    assert '"J. K."' in out and "w10le" in out

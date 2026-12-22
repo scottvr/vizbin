@@ -103,3 +103,43 @@ def test_cli_writes_image(tmp_path, capsys):
     out = tmp_path / "d.bmp"
     assert main(["diff", str(a), str(b), "-o", str(out), "-w", "64"]) == 0
     assert out.exists() and "diff image" in capsys.readouterr().out
+
+
+def test_shift_not_a_multiple_of_the_block():
+    # an insertion whose length isn't a multiple of the anchor must not smear the tail
+    a = _rand(20000, 8)
+    b = a[:3000] + b"\xAB" * 37 + a[3000:]
+    r = bindiff.diff(a, b, block=16)
+    changed = bindiff.changed_regions(r)
+    assert [(c.tag, c.b_lo, c.b_len) for c in changed] == [("insert", 3000, 37)]
+    assert r.similarity > 0.99
+
+
+def test_edges_are_exact_to_the_byte():
+    a = bytearray(_rand(8000, 9))
+    b = bytearray(a)
+    b[4001:4004] = b"\x00\x00\x00" if a[4001:4004] != b"\x00\x00\x00" else b"\x01\x01\x01"
+    r = bindiff.diff(bytes(a), bytes(b), block=16)
+    changed = bindiff.changed_regions(r)
+    assert len(changed) == 1
+    c = changed[0]
+    assert c.tag == "replace" and c.a_lo >= 4001 and c.a_hi <= 4004
+
+
+def test_regions_tile_both_files():
+    a = _rand(6000, 10)
+    b = _rand(500, 11) + a[:2500] + a[2600:] + b"tail"
+    r = bindiff.diff(a, b, block=8)
+    a_pos = b_pos = 0
+    for reg in r.regions:
+        assert (reg.a_lo, reg.b_lo) == (a_pos, b_pos)
+        a_pos, b_pos = reg.a_hi, reg.b_hi
+    assert (a_pos, b_pos) == (len(a), len(b))
+
+
+def test_several_shifts():
+    a = _rand(30000, 12)
+    b = a[:5000] + b"one" + a[5000:15000] + a[15050:25000] + b"three!!" + a[25000:]
+    r = bindiff.diff(a, b, block=16)
+    tags = [(c.tag, c.a_lo if c.tag != "insert" else c.b_lo) for c in bindiff.changed_regions(r)]
+    assert tags == [("insert", 5000), ("delete", 15000), ("insert", 25000 - 50 + 3)]

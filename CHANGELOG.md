@@ -23,6 +23,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`profile` spots sampled signals** -- high-entropy regions whose two byte
   lanes behave like 16-bit samples (one smooth, one noisy) are labelled
   `pcm16le` / `pcm16be` instead of `code` or `compressed`.
+- **`inflate`** -- `vizbin inflate FILE --offset X` tests whether a zlib, gzip
+  or raw deflate stream starts at an offset: where it ends, what it inflates to,
+  whether its checksum agrees, and whether its data was actually compressed.
+  `-o` writes the inflated bytes for further study.
+- **`checksum`** -- `vizbin checksum FILE --at X` tests whether the value at an
+  offset is a CRC-32, Adler-32, CRC-16, Fletcher-16, sum or XOR of the ranges
+  such a field usually covers (plus `--range START:END`), in either byte order,
+  plain or inverted.
+- **UTF-16 text in `--as`** -- `wN` reads N bytes as UTF-16 text in the chosen
+  byte order, alongside `aN` for single-byte text.
+
+### Changed
+- **`diff` re-syncs after shifts of any size.** It used to cut both files into
+  blocks at fixed offsets, so an insertion that wasn't a multiple of the block
+  size marked everything after it as changed. It now anchors on runs unique to
+  the first file, extends them to the full shared stretch and diffs the gaps
+  again, so every shift is re-synced and region edges are exact to the byte.
+  `--block` now sets the anchor length (8 to 64).
 
 ### Removed
 - **Python 3.9 and 3.10 support** (end of life since October 2025 and October

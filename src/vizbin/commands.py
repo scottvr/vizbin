@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import sys
 
-from vizbin import bmp, gif, layout, projections
+from vizbin import bmp, checksums, gif, layout, projections, streams
 from vizbin.canvas import ContactStyle, Raster, contact_sheet, to_ansi_halfblocks, to_svg
 
 
@@ -230,6 +230,65 @@ def cmd_find(args) -> int:
         offs = " ".join(f"0x{h:x}" for h in listed) or "-"
         print(f"{shown:<{pad}}  x{len(hits):<3} {offs}{more}")
     return 0 if found_any else 1
+
+
+def cmd_inflate(args) -> int:
+    size = os.path.getsize(args.input)
+    if not 0 <= args.offset < size:
+        print(f"offset 0x{args.offset:x} is past the end of the file ({size} bytes)",
+              file=sys.stderr)
+        return 1
+    data = load_region(args.input, args.offset)
+    res = streams.inflate(data, args.format)
+    for line in streams.describe(args.offset, res):
+        print(line)
+    if not res.output:
+        return 0 if res.ok else 1
+    head = res.output[:32]
+    gloss = "".join(chr(b) if 0x20 <= b < 0x7F else "." for b in head)
+    print("  out    " + " ".join(f"{b:02x}" for b in head) + f"  |{gloss}|")
+    if args.output:
+        with open(args.output, "wb") as fh:
+            fh.write(res.output)
+        print(f"  wrote {len(res.output)} bytes to {args.output}")
+    return 0 if res.ok else 1
+
+
+def _parse_range(text: str) -> tuple[int, int]:
+    start, sep, end = text.partition(":")
+    if not sep:
+        raise ValueError(f"--range wants START:END, got {text!r}")
+    return int(start, 0), int(end, 0)
+
+
+def cmd_checksum(args) -> int:
+    if args.list:
+        for name, (width, _) in checksums.ALGOS.items():
+            print(f"{name:<14} {width * 8}-bit")
+        return 0
+    with open(args.input, "rb") as fh:
+        blob = fh.read()
+    at = args.at + len(blob) if args.at < 0 else args.at
+    if not 0 <= at < len(blob):
+        print(f"--at 0x{args.at:x} is outside the file ({len(blob)} bytes)", file=sys.stderr)
+        return 1
+    algos = None
+    if args.algo:
+        algos = [a.strip() for a in args.algo.split(",") if a.strip()]
+        bad = [a for a in algos if a not in checksums.ALGOS]
+        if bad:
+            print(f"unknown algorithm(s): {', '.join(bad)} "
+                  f"(choose from {', '.join(checksums.ALGOS)})", file=sys.stderr)
+            return 1
+    try:
+        extra = [_parse_range(r) for r in args.ranges]
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    hits, tried = checksums.test(blob, at, algos, extra)
+    for line in checksums.describe(blob, at, hits, tried):
+        print(line)
+    return 0 if hits else 1
 
 
 def cmd_render(args) -> int:

@@ -8,6 +8,8 @@
     |-- suggest    candidate widths, ranked by row coherence
     |-- inspect    map offsets <-> pixels; read bytes as typed values
     |-- find       list every offset where a pattern occurs
+    |-- inflate    test whether bytes at an offset are a zlib/gzip/deflate stream
+    |-- checksum   test whether a stored value is a checksum of part of the file
     |-- infer      draft a record/field layout from repeating structure
     |-- profile    structural fingerprint (entropy, byte classes, regions)
     |-- diff       structural/visual diff of two binaries
@@ -19,7 +21,7 @@ from __future__ import annotations
 
 import argparse
 
-from vizbin import __version__, commands, projections
+from vizbin import __version__, commands, projections, streams
 
 
 def _auto_int(s: str) -> int:
@@ -212,8 +214,8 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--as", dest="as_types", nargs="?", const="all", default=None,
                    metavar="TYPES",
                    help="read the bytes at --offset as typed values: a comma list "
-                        "of u8,i8,u16,i16,u32,i32,u64,i64,f32,f64, or aN for N bytes "
-                        "of text (bare --as: all numbers)")
+                        "of u8,i8,u16,i16,u32,i32,u64,i64,f32,f64, aN for N bytes "
+                        "of text, or wN for N bytes of UTF-16 text (bare --as: all numbers)")
     i.add_argument("--endian", choices=["le", "be", "both"], default="both",
                    help="byte order for --as (default: both)")
     i.add_argument("--stride", type=_auto_int, default=None,
@@ -237,12 +239,36 @@ def build_parser() -> argparse.ArgumentParser:
                     help="most offsets to list per pattern (default 64; 0 = all)")
     fd.set_defaults(func=commands.cmd_find)
 
+    # inflate
+    fl = add("inflate", help="test whether bytes at an offset are a zlib/gzip/deflate stream")
+    fl.add_argument("input")
+    fl.add_argument("--offset", type=_auto_int, required=True,
+                    help="where the suspected stream starts (accepts 0x..)")
+    fl.add_argument("--format", choices=streams.FORMATS, default="auto",
+                    help="wrapper to assume (default: auto, from the first bytes)")
+    fl.add_argument("-o", "--output", default=None,
+                    help="write the inflated bytes here, to study them with other commands")
+    fl.set_defaults(func=commands.cmd_inflate)
+
+    # checksum
+    ck = add("checksum", help="test whether a stored value is a checksum of part of the file")
+    ck.add_argument("input")
+    ck.add_argument("--at", type=_auto_int, required=True,
+                    help="offset of the suspected checksum field (negative counts from the end)")
+    ck.add_argument("--algo", default=None,
+                    help="comma-separated algorithms to try (default: all; see --list)")
+    ck.add_argument("--range", dest="ranges", action="append", default=[], metavar="START:END",
+                    help="also try this byte range (accepts 0x..; repeatable)")
+    ck.add_argument("--list", action="store_true", help="list the algorithms and exit")
+    ck.set_defaults(func=commands.cmd_checksum)
+
     # diff
     d = add("diff", help="structural/visual diff of two binaries")
     d.add_argument("a")
     d.add_argument("b")
     d.add_argument("--block", type=int, default=None,
-                   help="block size for matching (default: scaled to file size)")
+                   help="anchor length for matching, 8..64 (default: scaled to file size); "
+                        "shorter finds smaller shared runs, longer is faster")
     d.add_argument("-w", "--width", type=int, default=None,
                    help="diff-image width (with -o/--term)")
     d.add_argument("-o", "--output", help="write a diff image (BMP)")

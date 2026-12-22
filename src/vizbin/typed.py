@@ -7,8 +7,9 @@ offset, in either byte order; down a column of fixed-size records, so one
 field's values can be seen together; or as whole records, one field after
 another.
 
-Types: u8..u64 and i8..i64 (integers), f32/f64 (floats), and aN (N bytes shown
-as text: printable ASCII kept, trailing NULs dropped, anything else as \\xNN).
+Types: u8..u64 and i8..i64 (integers), f32/f64 (floats), aN (N bytes shown
+as text: printable ASCII kept, trailing NULs dropped, anything else as \\xNN),
+and wN (N bytes of UTF-16 text, in the chosen byte order).
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ NUMERIC: dict[str, tuple[str, int]] = {
 ALL = list(NUMERIC)
 ENDIANS = ("le", "be")
 MAX_TEXT = 256
-_TEXT = re.compile(r"a(\d+)$")
+_TEXT = re.compile(r"[aw](\d+)$")
 
 Value = int | float | str | None
 
@@ -44,8 +45,8 @@ def size_of(name: str) -> int:
 
 
 def has_byte_order(name: str) -> bool:
-    """Only multi-byte numbers have a byte order (text and 1-byte types don't)."""
-    return name in NUMERIC and NUMERIC[name][1] > 1
+    """Multi-byte numbers and UTF-16 text have a byte order; aN and 1-byte types don't."""
+    return (name in NUMERIC and NUMERIC[name][1] > 1) or name.startswith("w")
 
 
 def parse_types(spec: str | None) -> list[str]:
@@ -57,7 +58,7 @@ def parse_types(spec: str | None) -> list[str]:
            if n not in NUMERIC and not (_text_size(n) and 1 <= (_text_size(n) or 0) <= MAX_TEXT)]
     if bad:
         raise ValueError(f"unknown type(s): {', '.join(bad)} "
-                         f"(choose from {', '.join(ALL)}, a1..a{MAX_TEXT}, or all)")
+                         f"(choose from {', '.join(ALL)}, a1..a{MAX_TEXT}, w2..w{MAX_TEXT}, or all)")
     return names
 
 
@@ -71,11 +72,24 @@ def text(raw: bytes) -> str:
                    "\\\\" if b == 0x5C else f"\\x{b:02x}" for b in raw)
 
 
+def wide_text(raw: bytes, endian: str = "le") -> str:
+    """UTF-16 text; trailing NULs dropped, unprintable code units as \\uXXXX."""
+    raw = raw[:len(raw) // 2 * 2]
+    units = [int.from_bytes(raw[i:i + 2], "little" if endian == "le" else "big")
+             for i in range(0, len(raw), 2)]
+    while units and units[-1] == 0:
+        units.pop()
+    return "".join(chr(u) if chr(u).isprintable() and u != 0x5C and not 0xD800 <= u < 0xE000
+                   else "\\\\" if u == 0x5C else f"\\u{u:04x}" for u in units)
+
+
 def read(data: bytes, offset: int, name: str, endian: str = "le") -> Value:
     """Value of type ``name`` at ``offset`` in ``data``, or None if it runs off the end."""
     size = size_of(name)
     if offset < 0 or offset + size > len(data):
         return None
+    if name.startswith("w"):
+        return wide_text(data[offset:offset + size], endian)
     if name not in NUMERIC:
         return text(data[offset:offset + size])
     code = NUMERIC[name][0]

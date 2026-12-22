@@ -7,14 +7,18 @@ longest matching block runs and reports the gaps as replace / insert / delete --
 surviving shifts the way ``cmp`` can't. Blocks are hashed by identity (their raw
 bytes), and the block size scales with file size so the matcher stays fast.
 
-The result is a list of byte-offset regions on both sides, a similarity score,
-and an optional diff *image* (identical bytes dimmed, changes lit) that routes
-through the same render/terminal pipeline as everything else.
+Blocks cut at fixed offsets only survive a shift that is a multiple of the
+block size, so the matching is anchored on content instead: short runs that
+occur exactly once in A are looked up at every position of B, each hit is
+extended to the full length the two files share, and the longest chain of runs
+in the same order in both files becomes the alignment. Each gap between runs is
+diffed again the same way, and identical bytes at the edges of a gap are
+trimmed, so the reported regions are exact to the byte. ``block`` sets the
+anchor length (clamped to 8..64), which trades sensitivity for speed.
 """
 
 from __future__ import annotations
 
-import difflib
 from dataclasses import dataclass
 
 from vizbin.canvas import Raster
@@ -56,23 +60,134 @@ def _auto_block(size: int, target_blocks: int = 4096) -> int:
     return max(8, size // target_blocks)
 
 
+_MAX_DEPTH = 8         # recursion limit for nested gaps
+
+
+def _common_prefix(a: bytes, a0: int, a1: int, b: bytes, b0: int, b1: int) -> int:
+    lo, hi = 0, min(a1 - a0, b1 - b0)
+    while lo < hi:                       # binary search on slice equality (memcmp)
+        mid = (lo + hi + 1) // 2
+        if a[a0:a0 + mid] == b[b0:b0 + mid]:
+            lo = mid
+        else:
+            hi = mid - 1
+    return lo
+
+
+def _common_suffix(a: bytes, a0: int, a1: int, b: bytes, b0: int, b1: int) -> int:
+    lo, hi = 0, min(a1 - a0, b1 - b0)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if a[a1 - mid:a1] == b[b1 - mid:b1]:
+            lo = mid
+        else:
+            hi = mid - 1
+    return lo
+
+
+def _runs(a: bytes, a0: int, a1: int, b: bytes, b0: int, b1: int,
+          k: int) -> list[tuple[int, int, int]]:
+    """Shared runs (a_pos, b_pos, length), anchored on k-grams unique in A."""
+    if a1 - a0 < k or b1 - b0 < k:
+        return []
+    seen: dict[bytes, int] = {}
+    for i in range(a0, a1 - k + 1, k):
+        g = a[i:i + k]
+        seen[g] = -1 if g in seen else i
+    index = {g: i for g, i in seen.items() if i >= 0}
+    if not index:
+        return []
+    runs = []
+    j, stop = b0, b1 - k + 1
+    while j < stop:
+        hit = index.get(b[j:j + k])
+        if hit is None:
+            j += 1
+            continue
+        n = _common_prefix(a, hit, a1, b, j, b1)
+        runs.append((hit, j, n))
+        j += n
+    return runs
+
+
+def _chain(runs: list[tuple[int, int, int]]) -> list[tuple[int, int, int]]:
+    """Heaviest chain of runs increasing in both files (runs arrive in B order)."""
+    if not runs:
+        return []
+    best = [r[2] for r in runs]
+    prev = [-1] * len(runs)
+    for x in range(len(runs)):
+        ax, bx, _ = runs[x]
+        for y in range(max(0, x - 64), x):       # bounded look-back keeps this linear
+            ay, by, ny = runs[y]
+            if ay + ny <= ax and by + ny <= bx and best[y] + runs[x][2] > best[x]:
+                best[x], prev[x] = best[y] + runs[x][2], y
+    x = max(range(len(runs)), key=best.__getitem__)
+    out = []
+    while x >= 0:
+        out.append(runs[x])
+        x = prev[x]
+    return out[::-1]
+
+
+def _gap_tag(a_len: int, b_len: int) -> str:
+    return "insert" if not a_len else "delete" if not b_len else "replace"
+
+
+def _align(a: bytes, a0: int, a1: int, b: bytes, b0: int, b1: int,
+           k: int, depth: int, out: list[Region]) -> None:
+    pre = _common_prefix(a, a0, a1, b, b0, b1)
+    if pre:
+        out.append(Region("equal", a0, a0 + pre, b0, b0 + pre))
+        a0, b0 = a0 + pre, b0 + pre
+    suf = _common_suffix(a, a0, a1, b, b0, b1)
+    a1, b1 = a1 - suf, b1 - suf
+    if a1 > a0 or b1 > b0:
+        chain = _chain(_runs(a, a0, a1, b, b0, b1, k)) if depth > 0 else []
+        if not chain:
+            out.append(Region(_gap_tag(a1 - a0, b1 - b0), a0, a1, b0, b1))
+        else:
+            ca, cb = a0, b0
+            for ra, rb, n in chain:
+                if ra > ca or rb > cb:
+                    _align(a, ca, ra, b, cb, rb, k, depth - 1, out)
+                out.append(Region("equal", ra, ra + n, rb, rb + n))
+                ca, cb = ra + n, rb + n
+            if a1 > ca or b1 > cb:
+                _align(a, ca, a1, b, cb, b1, k, depth - 1, out)
+    if suf:
+        out.append(Region("equal", a1, a1 + suf, b1, b1 + suf))
+
+
+def _coalesce(regions: list[Region]) -> list[Region]:
+    """Merge neighbours of the same kind, and adjacent changes into one region."""
+    merged: list[Region] = []
+    for r in regions:
+        if r.a_len == 0 and r.b_len == 0:
+            continue
+        if merged:
+            p = merged[-1]
+            same = p.tag == r.tag == "equal"
+            both_changes = p.tag != "equal" and r.tag != "equal"
+            if same or both_changes:
+                lo_a, lo_b = p.a_lo, p.b_lo
+                hi_a, hi_b = r.a_hi, r.b_hi
+                tag = "equal" if same else _gap_tag(hi_a - lo_a, hi_b - lo_b)
+                merged[-1] = Region(tag, lo_a, hi_a, lo_b, hi_b)
+                continue
+        merged.append(r)
+    return merged
+
+
 def diff(a: bytes, b: bytes, block: int | None = None) -> DiffResult:
     size = max(len(a), len(b))
     if block is None:
         block = _auto_block(size)
-    block = max(1, block)
-    A = [a[i:i + block] for i in range(0, len(a), block)]
-    B = [b[i:i + block] for i in range(0, len(b), block)]
-    sm = difflib.SequenceMatcher(None, A, B, autojunk=False)
-
-    regions: list[Region] = []
-    equal_bytes = 0
-    for tag, i1, i2, j1, j2 in sm.get_opcodes():
-        a_lo, a_hi = i1 * block, min(i2 * block, len(a))
-        b_lo, b_hi = j1 * block, min(j2 * block, len(b))
-        regions.append(Region(tag, a_lo, a_hi, b_lo, b_hi))
-        if tag == "equal":
-            equal_bytes += a_hi - a_lo
+    block = min(64, max(8, block))
+    raw: list[Region] = []
+    _align(a, 0, len(a), b, 0, len(b), block, _MAX_DEPTH, raw)
+    regions = _coalesce(raw)
+    equal_bytes = sum(r.a_len for r in regions if r.tag == "equal")
     similarity = equal_bytes / size if size else 1.0
     return DiffResult(len(a), len(b), block, similarity, regions)
 
