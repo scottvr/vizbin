@@ -95,6 +95,10 @@ one assumption changes the picture. Then read the
 realistic job done start to finish, reverse-engineering a (fictional) retired
 sequencer's project files into a working reader that exports MIDI and WAV.
 
+> None of the steps needed a disassembler or the original program. They needed
+> a few files, a way to look at them, and the discipline to believe only what
+> the tools showed.
+
 Stay in the terminal — `--term` renders straight into the console with 24-bit
 ANSI colour and Unicode half-blocks (two pixels per character cell), no file and
 no image viewer. Perfect over SSH or on a headless box:
