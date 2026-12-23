@@ -402,9 +402,17 @@ vizbin chunks image.png --offset 8
 #     chain ends: reached the end of the data exactly
 ```
 
-`--order`, `--len`, `--align` and `--trailer` pin down any part of the layout
-you already know. A chain that ends early is information too: something other
-than a chunk starts there.
+It also knows Wave64-style chunks, which use a 16-byte GUID as the tag and a
+64-bit length, and it looks inside each chunk for a chain of its own (after a
+form ID such as RIFF's `WAVE`), so a container format comes out as a tree with
+indices like `0.1.3`. GUIDs print in standard form, with their four-letter
+prefix when they have one.
+
+`--tag`, `--order`, `--len`, `--align` and `--trailer` pin down any part of the
+layout you already know, and `--depth` limits the nesting. A chain that ends
+early is information too: something other than a chunk starts there. When a
+lone container's insides don't parse all the way, `chunks` says how many of
+its children it found and why they stopped.
 
 ### inflate (is this a compressed stream?)
 

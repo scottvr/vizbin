@@ -262,12 +262,18 @@ def build_parser() -> argparse.ArgumentParser:
                     help="where the first chunk starts (accepts 0x..; default 0)")
     ch.add_argument("--order", choices=["tag-len", "len-tag"], default=None,
                     help="field order (default: try both)")
-    ch.add_argument("--len", dest="len_type", choices=["u16le", "u16be", "u32le", "u32be"],
+    ch.add_argument("--tag", dest="tag_len", type=int, choices=[4, 16], default=None,
+                    help="tag size: 4 (four-letter code) or 16 (GUID, as in Wave64)"
+                         " (default: try both)")
+    ch.add_argument("--len", dest="len_type",
+                    choices=["u16le", "u16be", "u32le", "u32be", "u64le", "u64be"],
                     default=None, help="length field type (default: try all)")
-    ch.add_argument("--align", type=int, choices=[1, 2, 4], default=None,
-                    help="payload padding (default: try 1, 2 and 4)")
+    ch.add_argument("--align", type=int, choices=[1, 2, 4, 8], default=None,
+                    help="payload padding (default: try 1, 2, 4, and 8 for GUID tags)")
     ch.add_argument("--trailer", type=int, choices=[0, 4], default=None,
                     help="bytes after each payload, e.g. 4 for a CRC (default: try both)")
+    ch.add_argument("--depth", type=int, default=4,
+                    help="how deep to look for chunks inside chunks (default 4; 0 = top level only)")
     ch.add_argument("--max", type=int, default=64,
                     help="most chunks to list (default 64; 0 = all)")
     ch.set_defaults(func=commands.cmd_chunks)
