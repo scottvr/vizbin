@@ -22,6 +22,7 @@ from vizbin import chunks, protobuf, streams
 
 SAMPLES = 8                    # chunks tested per tag
 _FILE_BYTES = 1 << 18          # how much of a chunk `file` is shown
+_MIN_FILE = 64                 # it misnames tiny chunks more often than it knows them
 _VIDEO_BYTES = 1 << 22         # how far to look for video headers
 _MIN_PROTOBUF = 32            # shorter random blocks parse by chance too often
 _MAX_PROTOBUF = 1 << 24
@@ -159,6 +160,7 @@ def _ask_file(data: bytes | None, path: str | None = None) -> Finding | None:
     said = done.stdout.decode("utf-8", "replace").strip().split("\n")[0].strip()
     if done.returncode or not said or said.startswith(_EMPTY):
         return None
+    said = "".join(c if c.isascii() and c.isprintable() else " " for c in said).strip()
     name, _, more = said.partition(", ")
     if len(name) > 48:
         name, more = name[:45] + "...", said
@@ -209,7 +211,7 @@ def _group(data: bytes, path: str, same: list[chunks.Chunk], use_file: bool) -> 
     group = Group(path, len(same), len(sample))
     seen: dict[str, tuple[Finding, int]] = {}
     for c in sample:
-        for f in test(data[c.payload:c.payload + c.length], use_file):
+        for f in test(data[c.payload:c.payload + c.length], use_file and c.length >= _MIN_FILE):
             first, n = seen.get(f.name, (f, 0))
             seen[f.name] = (first, n + 1)
     group.findings = sorted(seen.values(), key=lambda x: (x[0].how != "structure", -x[1]))

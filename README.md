@@ -96,7 +96,9 @@ guided tour of small experiments that show what vizbin can see, and how changing
 one assumption changes the picture. Then read the
 [case study](https://github.com/scottvr/vizbin/blob/main/docs/CASE-STUDY.md): one
 realistic job done start to finish, reverse-engineering a (fictional) retired
-sequencer's project files into a working reader that exports MIDI and WAV.
+sequencer's project files into a working reader that exports MIDI and WAV. A
+[second one](https://github.com/scottvr/vizbin/blob/main/docs/CASE-STUDY-VIDEO.md)
+takes the video and sound out of an Avigilon `.ave` security-camera export.
 
 > None of the steps needed a disassembler or the original program. They needed
 > a few files, a way to look at them, and the discipline to believe only what
