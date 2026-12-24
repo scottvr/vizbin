@@ -461,7 +461,7 @@ deflate stream has no checksum, so a raw "success" is weaker evidence.
 
 Four bytes at the end of a file, or a slot in a header, that change whenever
 anything else does are probably a checksum. `checksum` tests that: it computes
-common checksums (CRC-32, Adler-32, CRC-16, Fletcher-16, byte and word sums,
+common checksums (CRC-32, CRC-32C, Adler-32, CRC-16, Fletcher-16, byte and word sums,
 XOR) over the ranges such a field usually covers (everything before it,
 everything after it, the whole file with the field zeroed or skipped) and lists
 the ones equal to the stored value, in either byte order, plain or inverted:

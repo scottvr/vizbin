@@ -44,9 +44,33 @@ def _fletcher16(b: bytes) -> int:
     return s2 << 8 | s1
 
 
+def _crc32c_table() -> tuple[int, ...]:
+    out = []
+    for c in range(256):
+        for _ in range(8):
+            c = c >> 1 ^ (0x82F63B78 if c & 1 else 0)
+        out.append(c)
+    return tuple(out)
+
+
+_CRC32C = _crc32c_table()
+
+
+def _crc32c(init: int, xorout: int) -> Algo:
+    """CRC-32C (Castagnoli), as used by iSCSI and ext4."""
+    def run(b: bytes) -> int:
+        c, table = init, _CRC32C
+        for v in b:
+            c = table[(c ^ v) & 0xFF] ^ c >> 8
+        return c ^ xorout
+    return run
+
+
 # name -> (size in bytes, function)
 ALGOS: dict[str, tuple[int, Algo]] = {
     "crc32": (4, zlib.crc32),
+    "crc32c": (4, _crc32c(0xFFFFFFFF, 0xFFFFFFFF)),
+    "crc32c-zero": (4, _crc32c(0, 0)),   # zero start, no final flip
     "adler32": (4, zlib.adler32),
     "sum32": (4, _sum(4)),
     "wordsum32le": (4, _wordsum32("little")),
