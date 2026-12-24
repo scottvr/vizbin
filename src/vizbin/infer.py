@@ -250,6 +250,7 @@ def infer_fields(data: bytes, stride: int) -> tuple[list[Field], int]:
         elif p.label == "ascii" and _wordy_frac(cols[j]) < _WORDY_MIN:
             fields.append(Field(j, 1, "bytes", "byte", 0.6,
                                 "small values in the printable range, not text-like"))
+            j += 1
         elif p.label == "ascii":  # isolated printable column (runs were pre-claimed)
             fields.append(Field(j, 1, "string", "text", round(p.printable_frac, 2),
                                 "printable byte"))
