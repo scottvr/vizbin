@@ -16,15 +16,15 @@ shipped them, and never moved. Details of shipped work are in [CHANGELOG.md](CHA
   - [ ] Experiments: a numbered set of variants with a log, or halving a region to find the byte that matters.
   - [ ] Warn when an edit breaks a checksum or lands inside a compressed stream; offer to repair it.
 - [ ] `chunks --format kaitai`: turn a walked chunk tree into a `.ksy` skeleton.
-- [x] Chunk-aware `diff`: compare two files chunk by chunk, so an inserted chunk shows as one addition: `diff --chunks` (unreleased)
+- [x] Chunk-aware `diff`: compare two files chunk by chunk, so an inserted chunk shows as one addition: `diff --chunks` (0.9.0)
 
 ## Regions and structure
 
 - [x] Say where the record stride shifts or changes: `strides` (0.8.0)
 - [x] Tell float arrays from compressed data in `profile` (0.8.0)
 - [x] Find compressed streams without knowing the offset: `inflate FILE` (0.8.1)
-- [x] Read protobuf without its schema: `protobuf` (unreleased)
-- [x] Say what a file and its chunks are, H.264 and H.265 video included: `filetype` (unreleased)
+- [x] Read protobuf without its schema: `protobuf` (0.9.0)
+- [x] Say what a file and its chunks are, H.264 and H.265 video included: `filetype` (0.9.0)
 - [ ] Walk the units inside an H.264 or H.265 stream.
 - [ ] `checksum`: read only what `--range` needs, instead of trying whole-file ranges on huge files.
 - [ ] `--offset`/`--length` for `find`.
