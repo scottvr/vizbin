@@ -16,7 +16,7 @@ shipped them, and never moved. Details of shipped work are in [CHANGELOG.md](CHA
   - [ ] Experiments: a numbered set of variants with a log, or halving a region to find the byte that matters.
   - [ ] Warn when an edit breaks a checksum or lands inside a compressed stream; offer to repair it.
 - [ ] `chunks --format kaitai`: turn a walked chunk tree into a `.ksy` skeleton.
-- [ ] Chunk-aware `diff`: compare two files chunk by chunk, so an inserted chunk shows as one addition.
+- [x] Chunk-aware `diff`: compare two files chunk by chunk, so an inserted chunk shows as one addition: `diff --chunks` (unreleased)
 
 ## Regions and structure
 

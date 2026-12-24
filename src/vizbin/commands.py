@@ -1048,6 +1048,19 @@ def cmd_diff(args) -> int:
     from vizbin import bindiff
     a = load_region(args.a, args.offset, args.length)
     b = load_region(args.b, args.offset, args.length)
+    if args.chunks:
+        from vizbin import chunkdiff
+        if args.output or args.term:
+            print("--chunks has no image; leave out -o/--term", file=sys.stderr)
+            return 2
+        res = chunkdiff.diff(a, b)
+        if res is None:
+            print("these files are not two chunk chains of the same layout; "
+                  "try diff without --chunks", file=sys.stderr)
+            return 1
+        print(chunkdiff.to_json(res, args.a, args.b) if args.json
+              else chunkdiff.format_report(res, args.a, args.b, args.max))
+        return 0
     result = bindiff.diff(a, b, block=args.block)
 
     if args.json:

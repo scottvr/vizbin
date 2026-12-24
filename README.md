@@ -684,6 +684,32 @@ region's edges are exact to the byte. `--block` sets the anchor length (8 to
 64; by default it scales with file size): shorter finds smaller shared runs
 between changes, longer is faster on big files.
 
+**Chunk by chunk.** If both files are chains of tagged chunks (see
+`chunks`, above), `--chunks` says which chunks changed rather
+than which bytes, however deeply they nest:
+
+```sh
+vizbin diff --chunks take1.wav take2.wav
+```
+```
+take1.wav vs take2.wav, chunk by chunk
+  tag, then u32le length; no padding
+  3 chunks vs 6: 1 the same, 2 changed, 3 added, 0 removed
+  ~ 0.0  'fmt '  16 bytes
+      +0x4  44 ac 00 00 88 58  ->  80 bb 00 00 00 77
+  + 0.1  'LIST' form 'INFO'  38 bytes, 2 chunks inside
+  ~ 0.1 -> 0.2  'data'  8000 bytes
+      +0x258  10 21 89 1f  ->  00 00 00 00
+```
+
+An added branch is one addition, no matter how much it moves what follows.
+Offsets such as `+0x4` count from the start of that chunk's payload, so they mean
+the same thing in every file. When one edit repeats in many chunks it is
+listed once, and a field that changes in most chunks of a type is called out at the end.
+This makes controlled experiments easy to read: save a file, change one thing in
+the program that wrote it, save again, and diff the two. `--max 0` lists every
+change, and `--json` works here too.
+
 ### bmp / unbmp (reversible payload mode)
 
 ```sh

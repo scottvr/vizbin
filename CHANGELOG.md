@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **`diff --chunks`** -- compares two files made of tagged chunks chunk by chunk,
+  nested ones included: which were added, removed or changed, and where in the payload.
+  An inserted chunk is one addition, an edit repeated across chunks is listed once,
+  and fields that change in chunk after chunk are summarised. `--json` for tooling.
+
 ## [0.8.1] - 2026-12-24
 
 ### Added

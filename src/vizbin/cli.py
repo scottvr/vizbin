@@ -318,6 +318,10 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--color", choices=["auto", "truecolor", "256"], default="auto",
                    help="--term colour depth: auto (trust $COLORTERM), truecolor, "
                         "or 256 (for terminals without truecolor support)")
+    d.add_argument("--chunks", action="store_true",
+                   help="compare chunk by chunk, for files that `chunks` can walk")
+    d.add_argument("--max", type=int, default=6,
+                   help="with --chunks, most changes to list per chunk (default 6; 0 = all)")
     d.add_argument("--json", action="store_true", help="emit the diff as JSON")
     _add_region(d)
     d.set_defaults(func=commands.cmd_diff)
