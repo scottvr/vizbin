@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-23
+
 ### Added
 - **GUID-tagged and nested chunks** -- `vizbin chunks` now also tries Wave64-style
   layouts (16-byte GUID tags, 64-bit lengths that count the header, 8-byte
@@ -14,6 +16,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `--tag 4|16`, `--depth N`; `--len` gains `u64le`/`u64be` and `--align` gains
   `8`. A lone container whose children break off reports how far they got, and
   an empty container shows its form ID.
+
+### Fixed
+- **`infer` could hang** -- a lone record column of printable but non-text values
+  (common in arrays of floats) sent it into an endless loop that also used more
+  and more memory.
 
 ## [0.7.0] - 2026-12-22
 
@@ -267,7 +274,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `raw-rgb`, `byteclass`, `entropy`, `delta`, `xor`, `bitplane`, `nibble`.
   Pure-stdlib BMP writer and animated-GIF encoder.
 
-[Unreleased]: https://github.com/scottvr/vizbin/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/scottvr/vizbin/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/scottvr/vizbin/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/scottvr/vizbin/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/scottvr/vizbin/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/scottvr/vizbin/compare/v0.5.1...v0.5.2
