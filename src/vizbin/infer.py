@@ -300,7 +300,33 @@ def _autocorr(sample: bytes, lag: int) -> float:
     n = len(sample) - lag
     if n <= 0:
         return 0.0
-    return sum(x == y for x, y in zip(sample, sample[lag:], strict=False)) / n
+    # XOR the two copies as big integers: equal bytes come out as zero bytes
+    diff = int.from_bytes(sample[:n], "big") ^ int.from_bytes(sample[lag:], "big")
+    return diff.to_bytes(n, "big").count(0) / n
+
+
+def autocorr_scores(sample: bytes, cap: int,
+                    lags: list[int] | None = None) -> dict[int, float]:
+    """Lag -> autocorrelation above chance, for lags 4..cap (or just ``lags``).
+
+    0 is what the byte histogram alone predicts and 1 is a perfect repeat. In
+    zero-heavy data most lags match often by luck, which hides the real period."""
+    n = len(sample)
+    if not n:
+        return {}
+    chance = sum((c / n) ** 2 for c in Counter(sample).values())
+    if chance > 0.999:
+        return {}
+    return {d: (_autocorr(sample, d) - chance) / (1 - chance)
+            for d in (range(4, cap + 1) if lags is None else lags)}
+
+
+def pick_period(scores: dict[int, float]) -> int:
+    """The smallest strong local peak: the fundamental, not one of its multiples."""
+    floor = 0.85 * max(scores.values())
+    strong = [d for d, v in scores.items() if v >= floor
+              and v >= scores.get(d - 1, v) and v >= scores.get(d + 1, v)]
+    return min(strong) if strong else min(d for d, v in scores.items() if v >= floor)
 
 
 def _marker_stride(sample: bytes, cap: int):
@@ -367,10 +393,11 @@ def select_stride(data: bytes, override: int | None = None):
                        f"bytes at offset {offset}")
         return None, f"no periodic record structure (byte-autocorrelation {peak:.2f})"
     acmap = {d: v for v, d in ac}
-    strong = [d for v, d in ac
-              if v >= 0.85 * peak
-              and v >= acmap.get(d - 1, 0) and v >= acmap.get(d + 1, 0)]  # local peak
-    stride = min(strong) if strong else min(d for v, d in ac if v >= 0.85 * peak)
+    scores = autocorr_scores(sample, cap)
+    if scores and max(scores.values()) > 0:
+        stride = pick_period(scores)
+    else:                       # nothing beats chance (e.g. all one byte)
+        stride = pick_period(acmap)
     frac = _aligned_const_frac(data, stride)
     if frac == 0.0:
         # No byte position is fixed at the autocorrelation-chosen stride. That

@@ -343,6 +343,15 @@ def build_parser() -> argparse.ArgumentParser:
     _add_region(n)
     n.set_defaults(func=commands.cmd_infer)
 
+    # strides
+    st = add("strides", help="map where the record stride starts, shifts or changes")
+    st.add_argument("input")
+    st.add_argument("--min-records", type=int, default=8,
+                    help="shortest run of records to report (default 8)")
+    st.add_argument("--json", action="store_true", help="emit JSON")
+    _add_region(st)
+    st.set_defaults(func=commands.cmd_strides)
+
     # bmp
     b = add("bmp", help="reversible payload-as-pixels BMP")
     b.add_argument("input")

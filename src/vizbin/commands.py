@@ -1100,6 +1100,21 @@ def cmd_infer(args) -> int:
     return 0
 
 
+def cmd_strides(args) -> int:
+    from vizbin import strides
+    data = load_region(args.input, args.offset, args.length)
+    base = args.offset or 0
+    got = strides.find_stretches(data, max(4, args.min_records))
+    if args.json:
+        print(strides.to_json(args.input, len(data), got, base))
+    elif got:
+        print(strides.format_report(args.input, len(data), got, base))
+    else:
+        print(f"{args.input}: no stretch of fixed-size records found "
+              f"(records need at least one byte that stays the same)", file=sys.stderr)
+    return 0 if got else 1
+
+
 # ---------------------------------------------------------------------------
 # bmp / unbmp (reversible payload mode)
 # ---------------------------------------------------------------------------

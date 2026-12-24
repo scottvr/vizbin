@@ -6,6 +6,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **`strides`** -- maps where in a file the record stride starts, shifts or
+  changes. A variable-length string or embedded blob knocks later records out of
+  step; `vizbin strides FILE` finds each stretch of fixed-size records, says when
+  one is an earlier layout again (and by how much it slipped), and prints the
+  `infer` command to read it. `--json` for tooling.
+
+### Fixed
+- **`infer` stride on zero-heavy records** -- lags are now scored against what
+  chance alone predicts, so mostly-zero records no longer settle on a nearby
+  wrong stride (38 for 40-byte records, say).
+
 ## [0.7.1] - 2026-12-23
 
 ### Added

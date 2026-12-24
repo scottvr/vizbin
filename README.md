@@ -72,6 +72,7 @@ vizbin
 |-- inflate    test whether bytes at an offset are a zlib/gzip/deflate stream
 |-- checksum   test whether a stored value is a checksum of part of the file
 |-- infer      draft a record/field layout from repeating structure
+|-- strides    find where the record stride starts, shifts or changes
 |-- profile    structural fingerprint (entropy, byte classes, regions)
 |-- diff       structural/visual diff of two binaries
 |-- bmp        reversible "payload as pixels" BMP
@@ -522,6 +523,40 @@ fields = ['magic', 'count', 'text', 'data']
 The `struct` format always accounts for every byte (`struct.calcsize(format) ==
 stride`), so it round-trips; `kaitai` gives per-field endianness and fixed-magic
 `contents`.
+
+### strides (find where the stride breaks)
+
+One width rarely fits a whole file. Rows line up through a table, then a
+variable-length string or an embedded blob comes along and everything after it
+shears. `strides` finds each stretch of fixed-size records and where it breaks:
+
+```sh
+vizbin strides dump.bin
+```
+
+```text
+dump.bin: 3 stretches of fixed-size records, 94% of 23951 bytes
+
+      offset      size  stride  records  layout
+  ----------  --------  ------  -------  --------------------------------------
+         0x0      7200      24      300  A: 18 of 24 columns fixed
+      0x1c20        50       -        -  no fixed stride
+      0x1c52      7200      24      300  A again, shifted 2 bytes
+      0x3872      1501       -        -  no fixed stride
+      0x3e4f      8000      40      200  B: 34 of 40 columns fixed
+
+  try: vizbin infer dump.bin --offset 0x3e4f --length 8000 --stride 40
+```
+
+Here a 50-byte string pushed the second half of table A out of step, and after a
+blob the records are a different size. "A again, shifted 2 bytes" means the same
+fixed bytes in the same columns, so both halves can be read with one layout.
+
+It works by following the bytes that stay the same in every record, so a break is
+placed where those stop lining up. If a table's first or last bytes vary, or it
+sits next to similar padding, the edges can be a little off. Records with no
+fixed bytes at all (plain arrays of floats, say) aren't listed. `--json` emits the
+map for scripts.
 
 ### profile (structural fingerprint)
 
