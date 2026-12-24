@@ -301,7 +301,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `raw-rgb`, `byteclass`, `entropy`, `delta`, `xor`, `bitplane`, `nibble`.
   Pure-stdlib BMP writer and animated-GIF encoder.
 
-[Unreleased]: https://github.com/scottvr/vizbin/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/scottvr/vizbin/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/scottvr/vizbin/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/scottvr/vizbin/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/scottvr/vizbin/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/scottvr/vizbin/compare/v0.6.0...v0.7.0
