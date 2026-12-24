@@ -247,3 +247,27 @@ def test_short_real_codes_stay_text():
     fields, _ = infer.infer_fields(data, 8)
     fo = {f.offset: f for f in fields}
     assert fo[4].kind == "string" and fo[4].size == 2
+
+
+def test_lone_printable_number_column_terminates():
+    # one printable, symbol-heavy column with non-printable neighbours; this looped forever
+    data = b"".join(bytes([0, 0x21 + i % 15, 0x80 + i * 37 % 128, 0]) for i in range(200))
+    fields, _ = infer.infer_fields(data, 4)
+    assert sum(f.size for f in fields) == 4
+    assert [(f.offset, f.size) for f in fields if f.name == "byte"] == [(1, 1)]
+
+
+def test_fields_always_tile_the_stride():
+    rng = random.Random(5)
+    pools = [bytes([0]), bytes([0x41]), bytes(range(0x21, 0x30)), bytes(range(0x61, 0x7B)),
+             bytes(range(0x80, 0x100)), bytes(range(256))]
+    for _ in range(300):
+        stride = rng.randrange(1, 17)
+        cols = [rng.choice(pools) for _ in range(stride)]
+        data = bytes(rng.choice(p) for _ in range(24) for p in cols)
+        fields, _ = infer.infer_fields(data, stride)
+        pos = 0
+        for f in fields:
+            assert f.offset == pos and f.size > 0
+            pos += f.size
+        assert pos == stride
