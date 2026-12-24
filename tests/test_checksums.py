@@ -65,3 +65,18 @@ def test_cli(tmp_path, capsys):
     assert "crc32" in capsys.readouterr().out
     assert main(["checksum", path]) == 1                     # --at missing
     assert main(["checksum", "--at", "0"]) == 1              # file missing
+
+
+def test_crc32c_known_answers():
+    # The standard check value, and the RFC 3720 (iSCSI) test vector for 32 zero bytes.
+    crc = checksums.ALGOS["crc32c"][1]
+    assert crc(b"123456789") == 0xE3069283
+    assert crc(bytes(32)) == 0x8A9136AA
+
+
+def test_crc32c_zero_start_is_found_in_a_field():
+    body = bytes(range(1, 200))
+    stored = checksums.ALGOS["crc32c-zero"][1](body)
+    assert stored != checksums.ALGOS["crc32c"][1](body)
+    hits, _ = checksums.test(body + stored.to_bytes(4, "little"), len(body))
+    assert [(h.algo, h.endian, h.inverted) for h in hits] == [("crc32c-zero", "le", False)]

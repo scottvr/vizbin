@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import shutil
 import subprocess
 import sys
 
-from vizbin import bmp, checksums, gif, layout, png, projections, streams
+from vizbin import bmp, checksums, gif, layout, png, projections, protobuf, streams
 from vizbin.canvas import ContactStyle, Raster, contact_sheet, to_ansi_halfblocks, to_svg
 
 
@@ -373,6 +374,48 @@ def cmd_inflate(args) -> int:
             fh.write(res.output)
         print(f"  wrote {len(res.output)} bytes to {args.output}")
     return 0 if res.ok else 1
+
+
+def cmd_filetype(args) -> int:
+    from vizbin import filetype
+    known = False
+    for i, path in enumerate(args.input):
+        data = load_region(path, args.offset, args.length)
+        if not data:
+            print(f"{path}: nothing to read at 0x{args.offset:x}", file=sys.stderr)
+            continue
+        whole = args.offset == 0 and args.length is None
+        rep = filetype.identify(data, not args.no_file, path if whole else None)
+        known = known or bool(rep.findings)
+        if args.json:
+            print(json.dumps(filetype.to_json(rep, path, args.offset)))
+            continue
+        if i:
+            print()
+        for line in filetype.describe(rep, path, args.offset):
+            print(line)
+    return 0 if known else 1
+
+
+def cmd_protobuf(args) -> int:
+    size = os.path.getsize(args.input)
+    if not 0 <= args.offset < size:
+        print(f"offset 0x{args.offset:x} is past the end of the file ({size} bytes)",
+              file=sys.stderr)
+        return 1
+    res = protobuf.read(load_region(args.input, args.offset, args.length))
+    if not res.fields:
+        print(f"no protobuf at 0x{args.offset:x}: {res.why}", file=sys.stderr)
+        return 1
+    if args.field and not protobuf.select(res.rows, args.field):
+        print(f"no field {args.field} here (run without --field to list them)", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(protobuf.to_json(res, args.offset, args.field)))
+    else:
+        for line in protobuf.describe(res, args.offset, args.field, args.max):
+            print(line)
+    return 1 if res.why and args.length is not None else 0
 
 
 def _parse_range(text: str) -> tuple[int, int]:
@@ -1048,6 +1091,19 @@ def cmd_diff(args) -> int:
     from vizbin import bindiff
     a = load_region(args.a, args.offset, args.length)
     b = load_region(args.b, args.offset, args.length)
+    if args.chunks:
+        from vizbin import chunkdiff
+        if args.output or args.term:
+            print("--chunks has no image; leave out -o/--term", file=sys.stderr)
+            return 2
+        res = chunkdiff.diff(a, b)
+        if res is None:
+            print("these files are not two chunk chains of the same layout; "
+                  "try diff without --chunks", file=sys.stderr)
+            return 1
+        print(chunkdiff.to_json(res, args.a, args.b) if args.json
+              else chunkdiff.format_report(res, args.a, args.b, args.max))
+        return 0
     result = bindiff.diff(a, b, block=args.block)
 
     if args.json:

@@ -6,6 +6,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-24
+
+### Added
+- **`diff --chunks`** -- compares two files made of tagged chunks chunk by chunk,
+  nested ones included: which were added, removed or changed, and where in the payload.
+  An inserted chunk is one addition, an edit repeated across chunks is listed once,
+  and fields that change in chunk after chunk are summarised. `--json` for tooling.
+- **Video case study** -- `docs/CASE-STUDY-VIDEO.md` works out Avigilon's `.ave` camera exports,
+  with a synthetic export generator and a small reader in `examples/camera-export/`.
+- **`filetype`** -- `vizbin filetype FILE` says what a file is, and what each kind of chunk
+  inside it holds. It tests structure itself (chunk chains, protobuf, zlib/gzip, H.264/H.265,
+  text) and, if installed, asks the system's `file` command about signatures.
+- **`protobuf`** -- `vizbin protobuf FILE --offset X` reads a protobuf message without its
+  schema: fields grouped by path, each with a guessed type, its count, values and offset.
+  `--field PATH` also reads a list of integers as zigzag and as running totals. `--json`.
+- **CRC-32C in `checksum`** -- the Castagnoli CRC, in its standard form (`crc32c`) and
+  the plain zero-start form some formats store (`crc32c-zero`).
+
 ## [0.8.1] - 2026-12-24
 
 ### Added
@@ -301,7 +319,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `raw-rgb`, `byteclass`, `entropy`, `delta`, `xor`, `bitplane`, `nibble`.
   Pure-stdlib BMP writer and animated-GIF encoder.
 
-[Unreleased]: https://github.com/scottvr/vizbin/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/scottvr/vizbin/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/scottvr/vizbin/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/scottvr/vizbin/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/scottvr/vizbin/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/scottvr/vizbin/compare/v0.7.0...v0.7.1

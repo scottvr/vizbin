@@ -66,10 +66,12 @@ vizbin
 |-- animate    a width sweep as an animated GIF (or mp4 via ffmpeg)
 |-- suggest    candidate widths, ranked by row coherence
 |-- inspect    map offsets <-> pixels; read bytes as typed values
+|-- filetype   say what a file is, and what the chunks inside it hold
 |-- find       list every offset where a pattern occurs
 |-- dump       hex dump a byte range, or save it to a file
 |-- chunks     test whether bytes form a chain of tagged chunks
 |-- inflate    find zlib/gzip/deflate streams, or test one offset
+|-- protobuf   read protobuf at an offset without its schema
 |-- checksum   test whether a stored value is a checksum of part of the file
 |-- infer      draft a record/field layout from repeating structure
 |-- strides    find where the record stride starts, shifts or changes
@@ -94,7 +96,9 @@ guided tour of small experiments that show what vizbin can see, and how changing
 one assumption changes the picture. Then read the
 [case study](https://github.com/scottvr/vizbin/blob/main/docs/CASE-STUDY.md): one
 realistic job done start to finish, reverse-engineering a (fictional) retired
-sequencer's project files into a working reader that exports MIDI and WAV.
+sequencer's project files into a working reader that exports MIDI and WAV. A
+[second one](https://github.com/scottvr/vizbin/blob/main/docs/CASE-STUDY-VIDEO.md)
+takes the video and sound out of an Avigilon `.ave` security-camera export.
 
 > None of the steps needed a disassembler or the original program. They needed
 > a few files, a way to look at them, and the discipline to believe only what
@@ -384,6 +388,41 @@ With `-o`, the bytes are saved instead of printed (to the end of the file
 unless `--length` says otherwise), so a region can be studied on its own:
 `vizbin dump song.orp --offset 0x1cc6 --length 44100 -o vox.raw`.
 
+### filetype (what is this, and what is inside it?)
+
+The first thing to ask of an unknown file:
+
+```sh
+vizbin filetype journal.dat
+```
+
+```text
+journal.dat: 772 bytes
+  chunk chain  structure  7 chunks, 18 nested, to the last byte
+
+  inside     count  matched  type                                              how        evidence (first match)
+  jrnl       1      1 of 1   text                                              structure  all printable ASCII
+  part/indx  6      6 of 6   protobuf                                          structure  4 fields, to the last byte
+  part/indx  6      1 of 6   PDP-11 pure executable not stripped - version 34  signature  `file`  (may be chance)
+  part/body  6      6 of 6   zlib stream                                       structure  inflates, checksum agrees, to the last byte
+  part/body  6      6 of 6   zlib compressed data                              signature  `file`
+  no type recognised in: part/head
+```
+
+If the file is a chain of tagged chunks, a sample of each kind of chunk is tested
+too, up to eight per kind. `matched` says how many of the sample agreed. The answers
+come from two places, and `how` keeps them apart:
+
+- **structure**: vizbin read the bytes as that format and they held together. It
+  tests for chunk chains, protobuf, zlib and gzip streams, H.264 and H.265 video,
+  and text. Protobuf has no signature, so this is the only way to know it.
+- **signature**: the system's `file` command recognised the opening bytes. It knows
+  far more formats, but short signatures can match by chance, and those are marked.
+  `file` is optional: vizbin uses it if it is installed, and `--no-file` skips it.
+
+Use `--offset` and `--length` to ask about part of a file, and `--json` in scripts.
+Then `chunks`, `protobuf` and `inflate` show what was found in detail.
+
 ### chunks (is this a chain of tagged chunks?)
 
 Many formats are a run of chunks: a four-letter tag, a length, the payload,
@@ -457,11 +496,61 @@ vizbin inflate song.orp --offset 0xc91e -o state.bin
 `--format zlib|gzip|raw` overrides the guess from the first bytes. A raw
 deflate stream has no checksum, so a raw "success" is weaker evidence.
 
+### protobuf (what is in this message?)
+
+Many newer formats keep their details in protobuf: small numbered fields, with
+integers packed seven bits to a byte, that a hex dump can't show. `protobuf` reads
+a message without its schema and groups the fields by path:
+
+```sh
+vizbin protobuf weather.log --offset 8
+```
+
+```text
+0x8: 51 bytes of protobuf, 4 top-level fields
+  field  type          count     bytes  first at    values
+  1      int               1         1  0x9         3
+  2      text              1        11  0xc         'roof sensor'
+  4      message           1        25  0x19
+  4.1    int               1         2  0x1a        600
+  4.2    message           2        18  0x1e
+  4.2.1  text              2        10  0x20        'north', 'south'
+  4.2.2  int               2         2  0x26        41, 38
+  5      packed ints       1         7  0x34        6 values: 2400, 6, 8, 3, 7, 9
+```
+
+`4.2.1` is field 1 inside field 2 inside field 4. The format records no names, and
+doesn't say whether a run of bytes is text, a nested message, a packed list or
+plain data. Those types are guesses, made to fit every occurrence of a field; a very
+short one can still be wrong. `first at` is a file offset, ready for other commands.
+
+Lists of integers are often stored as differences, or in "zigzag" form (0, -1, 1, -2,
+2, ...) so negative numbers stay small. `--field` narrows the report to one path and
+reads a list each way:
+
+```sh
+vizbin protobuf weather.log --offset 8 --field 5
+```
+
+```text
+0x8: 51 bytes of protobuf, 4 top-level fields
+  field  type          count     bytes  first at    values
+  5      packed ints       1         7  0x34        6 values: 2400, 6, 8, 3, 7, 9
+
+  as stored              2400, 6, 8, 3, 7, 9
+  running total          2400, 2406, 2414, 2417, 2424, 2433
+  zigzag                 1200, 3, 4, -2, -4, -5
+  zigzag, running total  1200, 1203, 1207, 1205, 1201, 1196
+```
+
+Give `--length` when you know the message's size, so that nothing after it is read as
+more fields. `--max 0` shows every value, and `--json` is for scripts.
+
 ### checksum (is this value a checksum?)
 
 Four bytes at the end of a file, or a slot in a header, that change whenever
 anything else does are probably a checksum. `checksum` tests that: it computes
-common checksums (CRC-32, Adler-32, CRC-16, Fletcher-16, byte and word sums,
+common checksums (CRC-32, CRC-32C, Adler-32, CRC-16, Fletcher-16, byte and word sums,
 XOR) over the ranges such a field usually covers (everything before it,
 everything after it, the whole file with the field zeroed or skipped) and lists
 the ones equal to the stored value, in either byte order, plain or inverted:
@@ -683,6 +772,32 @@ stretches again, so several shifts of any size are each re-synced and every
 region's edges are exact to the byte. `--block` sets the anchor length (8 to
 64; by default it scales with file size): shorter finds smaller shared runs
 between changes, longer is faster on big files.
+
+**Chunk by chunk.** If both files are chains of tagged chunks (see
+`chunks`, above), `--chunks` says which chunks changed rather
+than which bytes, however deeply they nest:
+
+```sh
+vizbin diff --chunks take1.wav take2.wav
+```
+```
+take1.wav vs take2.wav, chunk by chunk
+  tag, then u32le length; no padding
+  3 chunks vs 6: 1 the same, 2 changed, 3 added, 0 removed
+  ~ 0.0  'fmt '  16 bytes
+      +0x4  44 ac 00 00 88 58  ->  80 bb 00 00 00 77
+  + 0.1  'LIST' form 'INFO'  38 bytes, 2 chunks inside
+  ~ 0.1 -> 0.2  'data'  8000 bytes
+      +0x258  10 21 89 1f  ->  00 00 00 00
+```
+
+An added branch is one addition, no matter how much it moves what follows.
+Offsets such as `+0x4` count from the start of that chunk's payload, so they mean
+the same thing in every file. When one edit repeats in many chunks it is
+listed once, and a field that changes in most chunks of a type is called out at the end.
+This makes controlled experiments easy to read: save a file, change one thing in
+the program that wrote it, save again, and diff the two. `--max 0` lists every
+change, and `--json` works here too.
 
 ### bmp / unbmp (reversible payload mode)
 

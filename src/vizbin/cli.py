@@ -291,6 +291,33 @@ def build_parser() -> argparse.ArgumentParser:
                     help="write the inflated bytes here, to study them with other commands")
     fl.set_defaults(func=commands.cmd_inflate)
 
+    # filetype
+    ft = add("filetype", help="say what a file is, and what the chunks inside it hold")
+    ft.add_argument("input", nargs="+")
+    ft.add_argument("--offset", type=_auto_int, default=0,
+                    help="look at the bytes from here (accepts 0x..)")
+    ft.add_argument("--length", type=_auto_int, default=None,
+                    help="look at this many bytes")
+    ft.add_argument("--no-file", action="store_true",
+                    help="don't ask the system's `file` command; use only vizbin's own tests")
+    ft.add_argument("--json", action="store_true", help="emit one JSON object per file")
+    ft.set_defaults(func=commands.cmd_filetype)
+
+    # protobuf
+    pb = add("protobuf", help="read protobuf at an offset without its schema")
+    pb.add_argument("input")
+    pb.add_argument("--offset", type=_auto_int, default=0,
+                    help="where the message starts (accepts 0x..; default 0)")
+    pb.add_argument("--length", type=_auto_int, default=None,
+                    help="size of the message, if known (default: read until it stops making sense)")
+    pb.add_argument("--field", default=None, metavar="PATH",
+                    help="show only this field and what is inside it (e.g. 7.4); a list of "
+                         "integers is also read as zigzag and as running totals")
+    pb.add_argument("--max", type=int, default=8,
+                    help="most values to show per field (default 8; 0 = all)")
+    pb.add_argument("--json", action="store_true", help="emit one JSON object, with every value")
+    pb.set_defaults(func=commands.cmd_protobuf)
+
     # checksum
     ck = add("checksum", help="test whether a stored value is a checksum of part of the file")
     ck.add_argument("input", nargs="?", help="the file (not needed with --list)")
@@ -318,6 +345,10 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--color", choices=["auto", "truecolor", "256"], default="auto",
                    help="--term colour depth: auto (trust $COLORTERM), truecolor, "
                         "or 256 (for terminals without truecolor support)")
+    d.add_argument("--chunks", action="store_true",
+                   help="compare chunk by chunk, for files that `chunks` can walk")
+    d.add_argument("--max", type=int, default=6,
+                   help="with --chunks, most changes to list per chunk (default 6; 0 = all)")
     d.add_argument("--json", action="store_true", help="emit the diff as JSON")
     _add_region(d)
     d.set_defaults(func=commands.cmd_diff)
