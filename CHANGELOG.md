@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-24
+
 ### Added
 - **`inflate` searches whole files** -- without `--offset`, `vizbin inflate FILE`
   lists every zlib, gzip and raw deflate stream it can defend: where each starts
