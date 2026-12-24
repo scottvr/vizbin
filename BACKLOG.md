@@ -24,7 +24,8 @@ shipped them, and never moved. Details of shipped work are in [CHANGELOG.md](CHA
 - [x] Tell float arrays from compressed data in `profile` (0.8.0)
 - [x] Find compressed streams without knowing the offset: `inflate FILE` (0.8.1)
 - [x] Read protobuf without its schema: `protobuf` (unreleased)
-- [ ] Name H.264 and H.265 video units, so a raw stream can be recognised and walked.
+- [x] Say what a file and its chunks are, H.264 and H.265 video included: `filetype` (unreleased)
+- [ ] Walk the units inside an H.264 or H.265 stream.
 - [ ] `checksum`: read only what `--range` needs, instead of trying whole-file ranges on huge files.
 - [ ] `--offset`/`--length` for `find`.
 - [ ] Try other compressors: LZMA, bzip2, LZ4, plain LZ77 variants, RLE.

@@ -66,6 +66,7 @@ vizbin
 |-- animate    a width sweep as an animated GIF (or mp4 via ffmpeg)
 |-- suggest    candidate widths, ranked by row coherence
 |-- inspect    map offsets <-> pixels; read bytes as typed values
+|-- filetype   say what a file is, and what the chunks inside it hold
 |-- find       list every offset where a pattern occurs
 |-- dump       hex dump a byte range, or save it to a file
 |-- chunks     test whether bytes form a chain of tagged chunks
@@ -384,6 +385,41 @@ vizbin dump song.orp --offset 0x20 --length 48
 With `-o`, the bytes are saved instead of printed (to the end of the file
 unless `--length` says otherwise), so a region can be studied on its own:
 `vizbin dump song.orp --offset 0x1cc6 --length 44100 -o vox.raw`.
+
+### filetype (what is this, and what is inside it?)
+
+The first thing to ask of an unknown file:
+
+```sh
+vizbin filetype journal.dat
+```
+
+```text
+journal.dat: 772 bytes
+  chunk chain  structure  7 chunks, 18 nested, to the last byte
+
+  inside     count  matched  type                                              how        evidence (first match)
+  jrnl       1      1 of 1   text                                              structure  all printable ASCII
+  part/indx  6      6 of 6   protobuf                                          structure  4 fields, to the last byte
+  part/indx  6      1 of 6   PDP-11 pure executable not stripped - version 34  signature  `file`  (may be chance)
+  part/body  6      6 of 6   zlib stream                                       structure  inflates, checksum agrees, to the last byte
+  part/body  6      6 of 6   zlib compressed data                              signature  `file`
+  no type recognised in: part/head
+```
+
+If the file is a chain of tagged chunks, a sample of each kind of chunk is tested
+too, up to eight per kind. `matched` says how many of the sample agreed. The answers
+come from two places, and `how` keeps them apart:
+
+- **structure**: vizbin read the bytes as that format and they held together. It
+  tests for chunk chains, protobuf, zlib and gzip streams, H.264 and H.265 video,
+  and text. Protobuf has no signature, so this is the only way to know it.
+- **signature**: the system's `file` command recognised the opening bytes. It knows
+  far more formats, but short signatures can match by chance, and those are marked.
+  `file` is optional: vizbin uses it if it is installed, and `--no-file` skips it.
+
+Use `--offset` and `--length` to ask about part of a file, and `--json` in scripts.
+Then `chunks`, `protobuf` and `inflate` show what was found in detail.
 
 ### chunks (is this a chain of tagged chunks?)
 

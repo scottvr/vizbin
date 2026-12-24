@@ -11,6 +11,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   nested ones included: which were added, removed or changed, and where in the payload.
   An inserted chunk is one addition, an edit repeated across chunks is listed once,
   and fields that change in chunk after chunk are summarised. `--json` for tooling.
+- **`filetype`** -- `vizbin filetype FILE` says what a file is, and what each kind of chunk
+  inside it holds. It tests structure itself (chunk chains, protobuf, zlib/gzip, H.264/H.265,
+  text) and, if installed, asks the system's `file` command about signatures.
 - **`protobuf`** -- `vizbin protobuf FILE --offset X` reads a protobuf message without its
   schema: fields grouped by path, each with a guessed type, its count, values and offset.
   `--field PATH` also reads a list of integers as zigzag and as running totals. `--json`.

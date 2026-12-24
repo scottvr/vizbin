@@ -376,6 +376,27 @@ def cmd_inflate(args) -> int:
     return 0 if res.ok else 1
 
 
+def cmd_filetype(args) -> int:
+    from vizbin import filetype
+    known = False
+    for i, path in enumerate(args.input):
+        data = load_region(path, args.offset, args.length)
+        if not data:
+            print(f"{path}: nothing to read at 0x{args.offset:x}", file=sys.stderr)
+            continue
+        whole = args.offset == 0 and args.length is None
+        rep = filetype.identify(data, not args.no_file, path if whole else None)
+        known = known or bool(rep.findings)
+        if args.json:
+            print(json.dumps(filetype.to_json(rep, path, args.offset)))
+            continue
+        if i:
+            print()
+        for line in filetype.describe(rep, path, args.offset):
+            print(line)
+    return 0 if known else 1
+
+
 def cmd_protobuf(args) -> int:
     size = os.path.getsize(args.input)
     if not 0 <= args.offset < size:

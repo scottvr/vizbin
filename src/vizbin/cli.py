@@ -291,6 +291,18 @@ def build_parser() -> argparse.ArgumentParser:
                     help="write the inflated bytes here, to study them with other commands")
     fl.set_defaults(func=commands.cmd_inflate)
 
+    # filetype
+    ft = add("filetype", help="say what a file is, and what the chunks inside it hold")
+    ft.add_argument("input", nargs="+")
+    ft.add_argument("--offset", type=_auto_int, default=0,
+                    help="look at the bytes from here (accepts 0x..)")
+    ft.add_argument("--length", type=_auto_int, default=None,
+                    help="look at this many bytes")
+    ft.add_argument("--no-file", action="store_true",
+                    help="don't ask the system's `file` command; use only vizbin's own tests")
+    ft.add_argument("--json", action="store_true", help="emit one JSON object per file")
+    ft.set_defaults(func=commands.cmd_filetype)
+
     # protobuf
     pb = add("protobuf", help="read protobuf at an offset without its schema")
     pb.add_argument("input")
