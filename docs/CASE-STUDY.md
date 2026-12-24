@@ -563,7 +563,7 @@ vizbin profile night_drive.orp
 night_drive.orp:  51768 bytes
   entropy 7.47 bits/byte   printable 28%   distinct 256/256   head 4f52525903000300
   byte-classes: nul 8%  whitespace 5%  ascii 25%  control 18%  high 43%
-  record stride: 4  (try: vizbin infer night_drive.orp)
+  record stride: 12  (try: vizbin infer night_drive.orp)
   regions (3):
     0x00000000      8192  binary     entropy 3.77
     0x00002000     43008  pcm16le    entropy 7.32
@@ -573,9 +573,9 @@ night_drive.orp:  51768 bytes
 The regions are the interesting part. The middle one is high entropy, but
 smooth when read as 16-bit little-endian samples: `pcm16le`. (Regions are
 measured in 1 KB windows, so the boundaries are approximate; the directory has
-the exact ones. The whole-file "record stride: 4" is a guess over a file that
-mixes several kinds of data; step 3 already found the note records' real size
-by measuring just their table.)
+the exact ones. The whole-file "record stride: 12" is the note records' size from
+step 3; in a file that mixes several kinds of data, it can only describe one of
+them.)
 
 The values agree. The first samples ramp up from silence, the start of a
 fade-in:

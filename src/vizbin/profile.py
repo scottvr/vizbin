@@ -17,6 +17,7 @@ for the optional record stride.
 from __future__ import annotations
 
 import math
+import struct
 from collections import Counter
 from dataclasses import asdict, dataclass
 from dataclasses import field as dc_field
@@ -73,21 +74,117 @@ def _pcm16_score(chunk: bytes) -> tuple[float, str]:
     return hi / lo, endian
 
 
+# Arrays of floats also look dense byte by byte, but their bytes aren't alike: the
+# byte holding the sign and exponent takes few values while the mantissa bytes look
+# random. So compare entropy by byte position (mod 4, mod 8). Machine code and RGBA
+# pixels can have one quiet byte in four as well, so the values must then make sense
+# as floats: ordinary magnitudes within a limited range of exponents.
+_FLOAT_CONTRAST = 1.5    # bits the exponent byte must sit below the mantissa bytes
+_FLOAT_MAX_BYTES = 8192  # judge at most this much of each window (speed)
+_FLOAT_SPAN = 32         # powers of two covered by the middle 94% of the values
+_FLOAT_LAYOUTS = ((4, "I", 23, 0xFF), (8, "Q", 52, 0x7FF))   # size, int code, mantissa bits, exponent
+
+
+@dataclass
+class _Floats:
+    size: int        # bytes per value
+    lane: int        # offset (mod size) of the sign/exponent byte
+    margin: float    # evidence for byte order: > 0 little-endian, < 0 big-endian
+
+    def kind(self) -> str:
+        return f"float{8 * self.size}{'le' if self.margin >= 0 else 'be'}"
+
+    def phase(self) -> int:
+        """Offset (mod size) of the first byte of a value."""
+        return (self.lane + 1) % self.size if self.margin >= 0 else self.lane
+
+
+def _plausible_floats(raw: bytes, size: int, order: str, phase: int) -> bool:
+    _, code, mant_bits, exp_mask = next(x for x in _FLOAT_LAYOUTS if x[0] == size)
+    n = (len(raw) - phase) // size
+    words = struct.unpack_from(f"{order}{n}{code}", raw, phase)
+    exps = sorted((w >> mant_bits) & exp_mask for w in words if w << 1)   # +-0 aside
+    if len(exps) < 0.5 * n:
+        return False
+    lo, hi = exps[len(exps) * 3 // 100], exps[len(exps) * 97 // 100]
+    return hi - lo <= _FLOAT_SPAN and abs((lo + hi) / 2 - (exp_mask >> 1)) <= 50
+
+
+def _float_score(chunk: bytes) -> _Floats | None:
+    """Does a window read as an array of floats?
+
+    float32 is tried first: float64 data fails it, because every other word is
+    all mantissa."""
+    raw = chunk[:_FLOAT_MAX_BYTES]
+    for size, *_ in _FLOAT_LAYOUTS:
+        if len(raw) < 64 * size:
+            continue
+        lanes = [raw[i::size] for i in range(size)]
+        ent = [_entropy_from_counter(Counter(lane), len(lane)) for lane in lanes]
+        for lane in sorted(range(size), key=ent.__getitem__)[:2]:
+            # every byte but the exponent's and its two neighbours is pure mantissa
+            if min(ent[(lane + k) % size] for k in range(2, size - 1)) - ent[lane] \
+                    < _FLOAT_CONTRAST:
+                continue
+            le = _plausible_floats(raw, size, "<", (lane + 1) % size)
+            be = _plausible_floats(raw, size, ">", lane)
+            if le and be:
+                # The byte beside the exponent holds the top of the mantissa, whose
+                # leading bits are less evenly spread than any lower byte's.
+                below, above = (_top_bits_entropy(lanes[i]) for i in
+                                (lane - 1, (lane + 1) % size))
+                return _Floats(size, lane, (above - below) * len(raw))
+            if le or be:
+                return _Floats(size, lane, math.inf if le else -math.inf)
+    return None
+
+
+def _top_bits_entropy(lane: bytes) -> float:
+    return _entropy_from_counter(Counter(b >> 5 for b in lane), len(lane))
+
+
 def _region_kind(entropy: float, printable: float, chunk: bytes = b"") -> str:
-    """Classify a window by its entropy + printability (+ 16-bit smoothness)."""
+    """Classify a window by its entropy + printability (+ how it reads as numbers)."""
+    if entropy >= 6.0 and chunk:
+        score, endian = _pcm16_score(chunk)
+        if score < _PCM_SMOOTH and printable < 0.70:
+            return f"pcm16{endian}"  # high byte entropy, but smooth as samples
+        floats = _float_score(chunk)
+        if floats:
+            return floats.kind()
     if printable >= 0.70:
         return "text"
     if entropy < 1.0:
         return "sparse"          # zeros / padding / very repetitive
-    if entropy >= 6.0 and chunk:
-        score, endian = _pcm16_score(chunk)
-        if score < _PCM_SMOOTH:
-            return f"pcm16{endian}"  # high byte entropy, but smooth as samples
     if entropy >= 7.5:
         return "compressed"      # compressed or encrypted (near-max entropy)
     if entropy >= 6.0:
         return "code"            # native code / packed
     return "binary"              # structured binary / mixed
+
+
+def _settle_floats(wins: list, kinds: list[str]) -> list[int | None]:
+    """Let the windows of one float array agree on its byte order (in ``kinds``),
+    and return the file offset of the first whole value in each float window."""
+    starts: list[int | None] = [None] * len(wins)
+    i = 0
+    while i < len(wins):
+        run: list[_Floats] = []
+        key = None
+        while i + len(run) < len(wins) and kinds[i + len(run)].startswith("float"):
+            off, chunk, *_ = wins[i + len(run)]
+            got = _float_score(chunk)
+            if got is None or key not in (None, (got.size, (off + got.lane) % got.size)):
+                break
+            key = (got.size, (off + got.lane) % got.size)
+            run.append(got)
+        total = sum(max(-1e9, min(1e9, f.margin)) for f in run)
+        for j, f in enumerate(run):
+            f.margin = total
+            kinds[i + j] = f.kind()
+            starts[i + j] = wins[i + j][0] + f.phase()
+        i += max(1, len(run))
+    return starts
 
 
 @dataclass
@@ -97,6 +194,7 @@ class Region:
     kind: str
     entropy: float
     printable: float
+    first_value: int | None = None   # float arrays: offset of the first whole value
 
 
 @dataclass
@@ -154,10 +252,15 @@ def build_profile(data: bytes, source: str, *, detect_stride: bool = True) -> Pr
     wins = list(_windows(data, win)) if n else []
 
     regions: list[Region] = []
-    for off, chunk, ent, printable in wins:
+    win_kinds = [_region_kind(ent, printable, chunk) for _, chunk, ent, printable in wins]
+    starts = _settle_floats(wins, win_kinds)
+    for (off, chunk, ent, printable), kind, first in zip(wins, win_kinds, starts, strict=True):
         size = len(chunk)
-        kind = _region_kind(ent, printable, chunk)
-        if regions and regions[-1].kind == kind:
+        width = 8 if "64" in kind else 4
+        same = regions and regions[-1].kind == kind
+        if same and first is not None:      # a slip in alignment starts a new array
+            same = (first - (regions[-1].first_value or 0)) % width == 0
+        if same:
             r = regions[-1]
             # size-weighted running entropy/printable as the region grows
             tot = r.size + size
@@ -165,7 +268,8 @@ def build_profile(data: bytes, source: str, *, detect_stride: bool = True) -> Pr
             r.printable = round((r.printable * r.size + printable * size) / tot, 3)
             r.size = tot
         else:
-            regions.append(Region(off, size, kind, round(ent, 3), round(printable, 3)))
+            regions.append(Region(off, size, kind, round(ent, 3), round(printable, 3),
+                                  first))
 
     entropy_profile = _resample([w[2] for w in wins], 32)
 
@@ -207,6 +311,10 @@ def to_json(p: Profile) -> str:
     return json.dumps(to_dict(p))  # one line -> JSONL-friendly for corpora
 
 
+def _first_value(r: Region) -> str:
+    return "" if r.first_value is None else f"   first value at 0x{r.first_value:x}"
+
+
 def format_report(p: Profile) -> str:
     lines = [f"{p.source}:  {p.size} bytes"]
     lines.append(f"  entropy {p.entropy:.2f} bits/byte   printable {p.printable_ratio * 100:.0f}%"
@@ -220,9 +328,9 @@ def format_report(p: Profile) -> str:
         lines.append(f"  regions ({len(p.regions)}):")
         for r in p.regions:
             lines.append(f"    0x{r.offset:08x}  {r.size:>8}  {r.kind:<10} "
-                         f"entropy {r.entropy:.2f}")
+                         f"entropy {r.entropy:.2f}{_first_value(r)}")
     else:
         r = p.regions[0] if p.regions else None
         if r:
-            lines.append(f"  uniform: {r.kind} (entropy {r.entropy:.2f})")
+            lines.append(f"  uniform: {r.kind} (entropy {r.entropy:.2f}){_first_value(r)}")
     return "\n".join(lines)

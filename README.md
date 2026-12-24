@@ -587,11 +587,35 @@ mystery.bin:  13120 bytes
     0x00002800      2880  text       entropy 2.00
 ```
 
-Region kinds are `text`, `sparse`, `binary`, `code`, `compressed`, and
-`pcm16le`/`pcm16be`: high byte-entropy that is nonetheless **smooth read as
+Region kinds are `text`, `sparse`, `binary`, `code`, `compressed`, arrays of
+floats (below), and `pcm16le`/`pcm16be`: high byte-entropy that is nonetheless **smooth read as
 16-bit samples** (one byte of each pair changes slowly, the other looks random),
 which is how raw audio and other sampled waveforms look. Without that check they
 pass for code or compressed data; render them with `-m s16le` to see the signal.
+
+Arrays of IEEE-754 floats also look dense byte by byte, but not evenly so: the
+byte with the sign and exponent takes few values while the mantissa bytes look
+random. `profile` compares entropy by byte position, checks that the values make
+sense, and names the type and byte order (`float32le`, `float64be`, ...) and where
+the first whole value sits:
+
+```
+capture.bin:  96083 bytes
+  entropy 7.52 bits/byte   printable 51%   distinct 256/256   head 626173656c696e65
+  byte-classes: whitespace 4%  ascii 48%  control 7%  high 41%
+  regions (5):
+    0x00000000     16384  text       entropy 3.92
+    0x00004000     16384  float32le  entropy 6.97   first value at 0x4000
+    0x00008000     16384  float64le  entropy 7.37   first value at 0x8000
+    0x0000c000     30720  compressed entropy 7.79
+    0x00013800     16211  binary     entropy 5.09
+```
+
+Read them with `inspect FILE --offset 0x8000 --as f64 --stride 8 --count 20`.
+Floats that hold only whole or rounded numbers, or that are mostly zeros, have
+quiet mantissa bytes too and may still show as `binary`. `compressed` means "looks
+random": encrypted and random data land there as well, and `inflate` can tell you
+whether a given offset really starts a deflate stream.
 
 `--json` emits one object per line (JSONL) with a fixed-length `entropy_profile`
 vector plus the `byte_classes` fractions — a ready-made feature vector for
