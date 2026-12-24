@@ -6,17 +6,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-23
+
 ### Added
 - **`strides`** -- maps where in a file the record stride starts, shifts or
   changes. A variable-length string or embedded blob knocks later records out of
   step; `vizbin strides FILE` finds each stretch of fixed-size records, says when
   one is an earlier layout again (and by how much it slipped), and prints the
   `infer` command to read it. `--json` for tooling.
+- **Float arrays in `profile`** -- regions of IEEE-754 floats are named by type and
+  byte order (`float32le`, `float32be`, `float64le`, `float64be`) instead of
+  passing for code or compressed data, with the offset of the first whole value
+  (`first_value` in the JSON).
 
 ### Fixed
 - **`infer` stride on zero-heavy records** -- lags are now scored against what
   chance alone predicts, so mostly-zero records no longer settle on a nearby
-  wrong stride (38 for 40-byte records, say).
+  wrong stride (38 for 40-byte records, say). The record stride in `profile`
+  benefits too.
 
 ## [0.7.1] - 2026-12-23
 
@@ -286,7 +293,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `raw-rgb`, `byteclass`, `entropy`, `delta`, `xor`, `bitplane`, `nibble`.
   Pure-stdlib BMP writer and animated-GIF encoder.
 
-[Unreleased]: https://github.com/scottvr/vizbin/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/scottvr/vizbin/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/scottvr/vizbin/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/scottvr/vizbin/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/scottvr/vizbin/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/scottvr/vizbin/compare/v0.5.2...v0.6.0
