@@ -69,7 +69,7 @@ vizbin
 |-- find       list every offset where a pattern occurs
 |-- dump       hex dump a byte range, or save it to a file
 |-- chunks     test whether bytes form a chain of tagged chunks
-|-- inflate    test whether bytes at an offset are a zlib/gzip/deflate stream
+|-- inflate    find zlib/gzip/deflate streams, or test one offset
 |-- checksum   test whether a stored value is a checksum of part of the file
 |-- infer      draft a record/field layout from repeating structure
 |-- strides    find where the record stride starts, shifts or changes
@@ -415,7 +415,29 @@ early is information too: something other than a chunk starts there. When a
 lone container's insides don't parse all the way, `chunks` says how many of
 its children it found and why they stopped.
 
-### inflate (is this a compressed stream?)
+### inflate (where are the compressed streams?)
+
+Given only a file, `inflate` searches all of it for deflate streams, with or
+without a header, and says where each one ends and what it opens to:
+
+```sh
+vizbin inflate mystery.bin
+# 2 streams
+#       offset         end  kind         in        out  starts with
+#        0x2bc      0x1042  zlib       3462      19690  |channel=0 gain=0.24;chan|
+#       0x1164      0x17a0  raw       1596       9000  |channel=0 gain=0.24;chan|
+# raw streams carry no checksum: treat those as leads, not proof
+# next: vizbin inflate mystery.bin --offset 0x2bc -o out.bin
+```
+
+zlib and gzip streams are listed only when their checksum agrees. Raw deflate has
+no checksum, so those are leads: `inflate` leaves out the ones that are tiny, save
+no space, or begin as plain text, since chance bytes often decode that way. A
+small raw stream may be missed, or shown starting a few bytes early. The search
+takes a few seconds per megabyte; `--format zlib` or `--format gzip` is much
+faster. Other compressors (LZMA, bzip2, LZ4, ...) are not tried.
+
+With `--offset`, it tests a single guess instead.
 
 Two bytes like `78 9c` or `78 da` often start a zlib stream, and `1f 8b` a gzip
 one. `inflate` tests the guess at an offset: it says whether a stream really
@@ -614,8 +636,8 @@ capture.bin:  96083 bytes
 Read them with `inspect FILE --offset 0x8000 --as f64 --stride 8 --count 20`.
 Floats that hold only whole or rounded numbers, or that are mostly zeros, have
 quiet mantissa bytes too and may still show as `binary`. `compressed` means "looks
-random": encrypted and random data land there as well, and `inflate` can tell you
-whether a given offset really starts a deflate stream.
+random": encrypted and random data land there as well. `inflate FILE` finds the
+parts that really are deflate streams.
 
 `--json` emits one object per line (JSONL) with a fixed-length `entropy_profile`
 vector plus the `byte_classes` fractions — a ready-made feature vector for

@@ -327,7 +327,33 @@ def cmd_chunks(args) -> int:
     return 0
 
 
+def _search_streams(args) -> int:
+    if args.output:
+        print("-o needs --offset: say which stream to write", file=sys.stderr)
+        return 2
+    data = load_region(args.input)
+    hits = streams.search(data, raw=args.format in ("auto", "raw"))
+    if args.format != "auto":
+        hits = [h for h in hits if h.kind == args.format]
+    if not hits:
+        print("no deflate streams found")
+        return 1
+    print(f"{len(hits)} stream{'s' if len(hits) != 1 else ''}")
+    print(f"  {'offset':>10}  {'end':>10}  kind  {'in':>9}  {'out':>9}  starts with")
+    for h in hits:
+        gloss = "".join(chr(b) if 0x20 <= b < 0x7F else "." for b in h.head[:24])
+        print(f"  {h.offset:#10x}  {h.end:#10x}  {h.kind}  {h.consumed:>9}  {h.out_size:>9}  |{gloss}|")
+    if any(h.kind == "raw" for h in hits):
+        print("raw streams carry no checksum: treat those as leads, not proof")
+    best = max(hits, key=lambda h: h.out_size)
+    fmt = " --format raw" if best.kind == "raw" else ""
+    print(f"next: vizbin inflate {args.input} --offset {best.offset:#x}{fmt} -o out.bin")
+    return 0
+
+
 def cmd_inflate(args) -> int:
+    if args.offset is None:
+        return _search_streams(args)
     size = os.path.getsize(args.input)
     if not 0 <= args.offset < size:
         print(f"offset 0x{args.offset:x} is past the end of the file ({size} bytes)",

@@ -10,7 +10,7 @@
     |-- find       list every offset where a pattern occurs
     |-- dump       hex dump a byte range, or save it to a file
     |-- chunks     test whether bytes form a chain of tagged chunks
-    |-- inflate    test whether bytes at an offset are a zlib/gzip/deflate stream
+    |-- inflate    find zlib/gzip/deflate streams, or test one offset
     |-- checksum   test whether a stored value is a checksum of part of the file
     |-- infer      draft a record/field layout from repeating structure
     |-- profile    structural fingerprint (entropy, byte classes, regions)
@@ -279,12 +279,14 @@ def build_parser() -> argparse.ArgumentParser:
     ch.set_defaults(func=commands.cmd_chunks)
 
     # inflate
-    fl = add("inflate", help="test whether bytes at an offset are a zlib/gzip/deflate stream")
+    fl = add("inflate", help="find zlib/gzip/deflate streams, or test one offset for a stream")
     fl.add_argument("input")
-    fl.add_argument("--offset", type=_auto_int, required=True,
-                    help="where the suspected stream starts (accepts 0x..)")
+    fl.add_argument("--offset", type=_auto_int, default=None,
+                    help="where the suspected stream starts (accepts 0x..); "
+                         "leave it out to search the whole file")
     fl.add_argument("--format", choices=streams.FORMATS, default="auto",
-                    help="wrapper to assume (default: auto, from the first bytes)")
+                    help="wrapper to assume, or to search for (default: auto; "
+                         "zlib or gzip alone make a faster search)")
     fl.add_argument("-o", "--output", default=None,
                     help="write the inflated bytes here, to study them with other commands")
     fl.set_defaults(func=commands.cmd_inflate)

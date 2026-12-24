@@ -2,6 +2,7 @@
 
 import gzip
 import os
+import random
 import zlib
 
 from vizbin import streams
@@ -71,3 +72,59 @@ def test_cli_reports_and_writes(tmp_path, capsys):
         assert fh.read() == TEXT
     assert main(["inflate", path, "--offset", "0"]) == 1
     assert main(["inflate", path, "--offset", "0x9999"]) == 1
+
+
+def _raw(data):
+    c = zlib.compressobj(9, zlib.DEFLATED, -15)
+    return c.compress(data) + c.flush()
+
+
+def _varied(n):
+    return b"".join(b"%d,%d;" % (i, i * i % 977) for i in range(n))
+
+
+def test_search_finds_every_wrapper_with_exact_ends():
+    text = _varied(300)
+    parts = [("zlib", zlib.compress(text)), ("raw", _raw(text)), ("gzip", gzip.compress(text))]
+    blob, want = b"HEADER\x00\x01", []
+    for kind, z in parts:
+        want.append((len(blob), kind, len(z), len(text)))
+        blob += z + b"\x00" * 11
+    assert [(f.offset, f.kind, f.consumed, f.out_size) for f in streams.search(blob)] == want
+    assert [f.kind for f in streams.search(blob, raw=False)] == ["zlib", "gzip"]
+
+
+def test_search_reports_a_stream_larger_than_one_output_bite():
+    z = zlib.compress(bytes(3_000_000))
+    (hit,) = streams.search(b"\x01" + z + b"tail")
+    assert hit.out_size == 3_000_000 and hit.consumed == len(z)
+
+
+def test_search_is_quiet_on_text_zeros_and_noise():
+    noise = random.Random(7).randbytes(60_000)
+    for data in (b"", b"x", bytes(5000), _varied(4000), noise):
+        assert streams.search(data) == []
+
+
+def test_search_skips_a_corrupt_zlib_stream():
+    z = bytearray(zlib.compress(_varied(300)))
+    z[-1] ^= 0xFF
+    assert all(f.kind == "raw" for f in streams.search(bytes(z)))
+
+
+def test_cli_search(tmp_path, capsys):
+    path = str(tmp_path / "f.bin")
+    with open(path, "wb") as fh:
+        fh.write(b"HEAD" + zlib.compress(_varied(300)) + _raw(_varied(200)))
+    assert main(["inflate", path]) == 0
+    text = capsys.readouterr().out
+    assert "2 streams" in text and "leads, not proof" in text and "--offset 0x4 -o" in text
+    assert main(["inflate", path, "--format", "gzip"]) == 1
+    assert main(["inflate", path, "-o", str(tmp_path / "x")]) == 2
+
+
+def test_search_ignores_a_chance_stored_block():
+    body = bytes(range(256)) * 4
+    n = len(body)
+    stored = b"\x00" + n.to_bytes(2, "little") + (n ^ 0xFFFF).to_bytes(2, "little") + body
+    assert streams.search(stored + b"\x03\x00") == []
