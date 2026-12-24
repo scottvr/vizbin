@@ -23,6 +23,10 @@ shipped them, and never moved. Details of shipped work are in [CHANGELOG.md](CHA
 - [x] Say where the record stride shifts or changes: `strides` (0.8.0)
 - [x] Tell float arrays from compressed data in `profile` (0.8.0)
 - [x] Find compressed streams without knowing the offset: `inflate FILE` (0.8.1)
+- [x] Read protobuf without its schema: `protobuf` (unreleased)
+- [ ] Name H.264 and H.265 video units, so a raw stream can be recognised and walked.
+- [ ] `checksum`: read only what `--range` needs, instead of trying whole-file ranges on huge files.
+- [ ] `--offset`/`--length` for `find`.
 - [ ] Try other compressors: LZMA, bzip2, LZ4, plain LZ77 variants, RLE.
 - [ ] Speed up `strides` on large files (about 11 seconds per MB of random data).
 - [ ] Recognise narrow-range `float32` data, such as values all close to a million.

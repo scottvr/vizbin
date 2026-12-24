@@ -11,6 +11,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   nested ones included: which were added, removed or changed, and where in the payload.
   An inserted chunk is one addition, an edit repeated across chunks is listed once,
   and fields that change in chunk after chunk are summarised. `--json` for tooling.
+- **`protobuf`** -- `vizbin protobuf FILE --offset X` reads a protobuf message without its
+  schema: fields grouped by path, each with a guessed type, its count, values and offset.
+  `--field PATH` also reads a list of integers as zigzag and as running totals. `--json`.
 - **CRC-32C in `checksum`** -- the Castagnoli CRC, in its standard form (`crc32c`) and
   the plain zero-start form some formats store (`crc32c-zero`).
 

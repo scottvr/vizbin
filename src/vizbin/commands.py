@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import shutil
 import subprocess
 import sys
 
-from vizbin import bmp, checksums, gif, layout, png, projections, streams
+from vizbin import bmp, checksums, gif, layout, png, projections, protobuf, streams
 from vizbin.canvas import ContactStyle, Raster, contact_sheet, to_ansi_halfblocks, to_svg
 
 
@@ -373,6 +374,27 @@ def cmd_inflate(args) -> int:
             fh.write(res.output)
         print(f"  wrote {len(res.output)} bytes to {args.output}")
     return 0 if res.ok else 1
+
+
+def cmd_protobuf(args) -> int:
+    size = os.path.getsize(args.input)
+    if not 0 <= args.offset < size:
+        print(f"offset 0x{args.offset:x} is past the end of the file ({size} bytes)",
+              file=sys.stderr)
+        return 1
+    res = protobuf.read(load_region(args.input, args.offset, args.length))
+    if not res.fields:
+        print(f"no protobuf at 0x{args.offset:x}: {res.why}", file=sys.stderr)
+        return 1
+    if args.field and not protobuf.select(res.rows, args.field):
+        print(f"no field {args.field} here (run without --field to list them)", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(protobuf.to_json(res, args.offset, args.field)))
+    else:
+        for line in protobuf.describe(res, args.offset, args.field, args.max):
+            print(line)
+    return 1 if res.why and args.length is not None else 0
 
 
 def _parse_range(text: str) -> tuple[int, int]:

@@ -70,6 +70,7 @@ vizbin
 |-- dump       hex dump a byte range, or save it to a file
 |-- chunks     test whether bytes form a chain of tagged chunks
 |-- inflate    find zlib/gzip/deflate streams, or test one offset
+|-- protobuf   read protobuf at an offset without its schema
 |-- checksum   test whether a stored value is a checksum of part of the file
 |-- infer      draft a record/field layout from repeating structure
 |-- strides    find where the record stride starts, shifts or changes
@@ -456,6 +457,56 @@ vizbin inflate song.orp --offset 0xc91e -o state.bin
 
 `--format zlib|gzip|raw` overrides the guess from the first bytes. A raw
 deflate stream has no checksum, so a raw "success" is weaker evidence.
+
+### protobuf (what is in this message?)
+
+Many newer formats keep their details in protobuf: small numbered fields, with
+integers packed seven bits to a byte, that a hex dump can't show. `protobuf` reads
+a message without its schema and groups the fields by path:
+
+```sh
+vizbin protobuf weather.log --offset 8
+```
+
+```text
+0x8: 51 bytes of protobuf, 4 top-level fields
+  field  type          count     bytes  first at    values
+  1      int               1         1  0x9         3
+  2      text              1        11  0xc         'roof sensor'
+  4      message           1        25  0x19
+  4.1    int               1         2  0x1a        600
+  4.2    message           2        18  0x1e
+  4.2.1  text              2        10  0x20        'north', 'south'
+  4.2.2  int               2         2  0x26        41, 38
+  5      packed ints       1         7  0x34        6 values: 2400, 6, 8, 3, 7, 9
+```
+
+`4.2.1` is field 1 inside field 2 inside field 4. The format records no names, and
+doesn't say whether a run of bytes is text, a nested message, a packed list or
+plain data. Those types are guesses, made to fit every occurrence of a field; a very
+short one can still be wrong. `first at` is a file offset, ready for other commands.
+
+Lists of integers are often stored as differences, or in "zigzag" form (0, -1, 1, -2,
+2, ...) so negative numbers stay small. `--field` narrows the report to one path and
+reads a list each way:
+
+```sh
+vizbin protobuf weather.log --offset 8 --field 5
+```
+
+```text
+0x8: 51 bytes of protobuf, 4 top-level fields
+  field  type          count     bytes  first at    values
+  5      packed ints       1         7  0x34        6 values: 2400, 6, 8, 3, 7, 9
+
+  as stored              2400, 6, 8, 3, 7, 9
+  running total          2400, 2406, 2414, 2417, 2424, 2433
+  zigzag                 1200, 3, 4, -2, -4, -5
+  zigzag, running total  1200, 1203, 1207, 1205, 1201, 1196
+```
+
+Give `--length` when you know the message's size, so that nothing after it is read as
+more fields. `--max 0` shows every value, and `--json` is for scripts.
 
 ### checksum (is this value a checksum?)
 
