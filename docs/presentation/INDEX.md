@@ -1,4 +1,4 @@
-# Experikments with having Gemini Notebook (NotebookLM) generate short understandable visual presentations for vizbin
+# Experiments with having Gemini Notebook (NotebookLM) generate short understandable visual presentations for vizbin
 
 ### ** 11-Slide Deck Structure**
 
