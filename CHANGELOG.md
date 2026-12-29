@@ -6,11 +6,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-29
+
+No code changes.
+
+### Fixed
+- **`LICENSE`** -- the MIT license the package has always declared is now included, in the
+  repository and in the package.
+- **README examples** -- show how to make the `archive.tar` they read.
+
 ### Added
-- **`LICENSE`** -- the MIT license the package has always declared, now as a file.
+- **Video case study** -- links to [ave2mp4](https://github.com/derp-project/ave2mp4), a finished
+  converter for the same format.
 
 ### Removed
-- **`archive.tar`** -- a leftover sample. The README shows how to make one for its examples.
+- **`archive.tar`** -- a sample file left in the repository.
 
 ## [0.9.0] - 2026-12-24
 
@@ -325,7 +335,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `raw-rgb`, `byteclass`, `entropy`, `delta`, `xor`, `bitplane`, `nibble`.
   Pure-stdlib BMP writer and animated-GIF encoder.
 
-[Unreleased]: https://github.com/scottvr/vizbin/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/scottvr/vizbin/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/scottvr/vizbin/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/scottvr/vizbin/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/scottvr/vizbin/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/scottvr/vizbin/compare/v0.7.1...v0.8.0
