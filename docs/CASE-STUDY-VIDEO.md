@@ -283,6 +283,10 @@ the whole scene. Put the tiles side by side and there it is:
 
 The video was copied, not converted, so this is exactly what the camera recorded.
 
+`read_export.py` is a worked example. If you have a real export to watch, use
+[ave2mp4](https://github.com/derp-project/ave2mp4), a finished converter for the same format: it makes ordinary MP4
+files and reports missing pictures, gaps in the sound and failed checksums.
+
 ## 9. Check the answers
 
 Now open the generator. The docstring of
