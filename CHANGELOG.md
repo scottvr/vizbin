@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **`LICENSE`** -- the MIT license the package has always declared, now as a file.
+
+### Removed
+- **`archive.tar`** -- a leftover sample. The README shows how to make one for its examples.
+
 ## [0.9.0] - 2026-12-24
 
 ### Added

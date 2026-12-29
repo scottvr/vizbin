@@ -275,9 +275,13 @@ the XOR operands and result in `xor`, the selected bit in `bitplane`, the local
 entropy window in `entropy`, the delta in `delta`, and so on. Without a file it
 stays pure geometry.
 
+The examples below read a tar file made from a clone of this repository, so your entropy
+value may differ slightly:
+
 ```sh
+git archive -o archive.tar HEAD src
 vizbin inspect archive.tar -w 64 -m text    --offset 260   # -> byte 0x61 (97) = 'a'
-vizbin inspect archive.tar -w 64 -m entropy --offset 260   # -> entropy 1.42 bits over 256-byte window [5-260]
+vizbin inspect archive.tar -w 64 -m entropy --offset 260   # -> entropy 1.64 bits over 256-byte window [5-260]
 vizbin inspect archive.tar -w 64 -m xor     --offset 260 --k 4  # -> byte 0x61 (97) XOR @256 0x00 (0) = 0x61 (97)
 vizbin inspect archive.tar -w 64 -m raw-rgb --offset 260   # -> pixel 86 -> R@258=0x73 G@259=0x74 B@260=0x61 -> "sta"
 ```
@@ -301,7 +305,7 @@ around it:
 ```
 vizbin inspect archive.tar -w 64 -m raw-rgb --offset 260
 #   -> pixel 86 -> R@258=0x73 G@259=0x74 B@260=0x61 -> "sta"
-#   psst: bytes [244-276] look like text: ".............ustar.00bundle-tron9"
+#   psst: bytes [244-276] look like text: ".............ustar.00root........"
 vizbin inspect archive.tar -w 64 -m raw-rgb --offset 260 -n 20   # raise the bar; now silent
 ```
 
