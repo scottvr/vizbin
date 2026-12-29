@@ -288,12 +288,28 @@ def cmd_chunks(args) -> int:
                  or (f"u{lay.width * 8}{lay.endian}" == args.len_type))
             and (args.align is None or lay.align == args.align)
             and (args.trailer is None or lay.trailer == args.trailer)]
-    found = chunks.best(data, args.offset, want, depth=max(0, args.depth))
+    kaitai = args.format == "kaitai"
+    depth = args.depth if args.depth is not None else (64 if kaitai else chunks.MAX_DEPTH)
+    found = chunks.best(data, args.offset, want, depth=max(0, depth))
     if found is None:
         print(f"0x{args.offset:x}: no chunk chain starts here "
-              f"({len(want)} layouts tried)")
+              f"({len(want)} layouts tried)", file=sys.stderr if kaitai else sys.stdout)
         return 1
     lay, got, why = found
+    if kaitai:
+        from vizbin import chunkksy
+        meta_id = os.path.splitext(os.path.basename(args.input))[0] or "chunks"
+        try:
+            print(chunkksy.to_kaitai(data, args.offset, lay, got, meta_id), end="")
+        except ValueError as e:
+            print(f"{args.input}: {e}", file=sys.stderr)
+            return 1
+        if not why.startswith("reached the end"):
+            print(f"chain ends early: {why}", file=sys.stderr)
+        if chunks.count(got) == 1:
+            print("a single chunk proves little: almost any bytes fit some layout once",
+                  file=sys.stderr)
+        return 0
     total = chunks.count(got)
     nested = total - len(got)
     print(f"0x{args.offset:x}: {len(got)} chunk{'s' if len(got) != 1 else ''}"

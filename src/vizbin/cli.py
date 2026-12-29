@@ -272,10 +272,13 @@ def build_parser() -> argparse.ArgumentParser:
                     help="payload padding (default: try 1, 2, 4, and 8 for GUID tags)")
     ch.add_argument("--trailer", type=int, choices=[0, 4], default=None,
                     help="bytes after each payload, e.g. 4 for a CRC (default: try both)")
-    ch.add_argument("--depth", type=int, default=4,
-                    help="how deep to look for chunks inside chunks (default 4; 0 = top level only)")
+    ch.add_argument("--depth", type=int, default=None,
+                    help="how deep to look for chunks inside chunks (default: 4, or no limit "
+                         "with --format kaitai; 0 = top level only)")
     ch.add_argument("--max", type=int, default=64,
                     help="most chunks to list (default 64; 0 = all)")
+    ch.add_argument("--format", choices=["table", "kaitai"], default="table",
+                    help="kaitai: a Kaitai Struct .ksy skeleton, with a type per tag (default: table)")
     ch.set_defaults(func=commands.cmd_chunks)
 
     # inflate
