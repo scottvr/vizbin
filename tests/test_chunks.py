@@ -4,7 +4,7 @@ import struct
 import uuid
 import zlib
 
-from vizbin import chunks
+from vizbin import chunkksy, chunks
 from vizbin.cli import main
 
 
@@ -166,3 +166,79 @@ def test_guid_container_beats_a_bogus_four_letter_reading(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "inside it (after form 'wave 65766177" in out
     assert "2 chunks, then no tag at 0x" in out
+
+
+# --- --format kaitai ---------------------------------------------------------
+
+def _ksy(data, start=0, **pin):
+    want = [lay for lay in chunks.layouts() if all(getattr(lay, k) == v for k, v in pin.items())]
+    lay, got, _ = chunks.best(data, start, want, depth=64)
+    return chunkksy.to_kaitai(data, start, lay, got, "My File")
+
+
+def _type(ksy, name):
+    """The lines of one type, as text."""
+    body = ksy.split(f"\n  {name}:\n", 1)[1].split("\n")
+    end = next((i for i, line in enumerate(body) if line and not line.startswith("    ")), len(body))
+    return "\n".join(body[:end])
+
+
+def test_kaitai_containers_recurse_and_leaves_are_bytes():
+    inner = b"WAVE" + _iff([(b"fmt ", b"f" * 16), (b"data", b"d" * 7)], align=2)
+    ksy = _ksy(_iff([(b"RIFF", inner)], align=2))
+    assert "id: my_file\n" in ksy and "endian: le" in ksy
+    for case, name in (("RIFF", "riff_body"), ("fmt ", "fmt_body"), ("data", "data_body")):
+        assert f"""'"{case}"': {name}\n""" in ksy
+    riff = _type(ksy, "riff_body")
+    assert "- id: form" in riff and "type: chunk" in riff and "WAVE" in riff
+    assert "- id: data\n        size-eos: true" in _type(ksy, "data_body")
+    assert "value: (2 - len_body % 2) % 2" in ksy
+
+
+def test_kaitai_tag_that_disagrees_stays_bytes():
+    kid = _iff([(b"ABCD", b"xyz1")])
+    data = _iff([(b"LIST", b"AAAA" + kid), (b"LIST", b"not chunks at all"), (b"ONLY", b"1")])
+    body = _type(_ksy(data), "list_body")
+    assert "size-eos" in body and "type: chunk" not in body
+    assert "only 1 read as containers, so left as bytes" in body
+    assert "ABCD" not in _ksy(data)          # nothing inside a raw chunk gets a type
+
+
+def test_kaitai_png_header_order_trailer_and_offset():
+    ksy = _ksy(b"\x89PNG\r\n\x1a\n" + _png_like(PARTS), 8)
+    assert "before_chunks\n    size: 0x8" in ksy and "endian: be" in ksy
+    assert ksy.index("id: len_body") < ksy.index("id: tag")
+    assert "id: trailer\n        size: 4" in ksy and "len_padding" not in ksy
+
+
+def test_kaitai_guid_tags_and_header_in_length():
+    ksy = _ksy(_wave64())
+    assert "size: len_chunk - 24" in ksy and "'[0x" in ksy
+    assert "switch-on: tag" in ksy
+
+
+def test_kaitai_type_names_are_unique_and_valid():
+    ksy = _ksy(_iff([(b"IDAT", b"1"), (b"idat", b"2"), (b"1st ", b"3"), (b"-_- ", b"4")]))
+    for name in ("idat_body", "idat_body2", "tag_1st_body", "tag_body"):
+        assert ksy.count(f"\n  {name}:\n") == 1
+
+
+def test_kaitai_says_what_the_file_cannot_show():
+    even = _iff([(b"AAAA", b"x" * 8), (b"BBBB", b"y" * 12)])
+    assert "multiple of 4" in _ksy(even)
+    assert "multiple of" not in _ksy(even, align=4)
+    partial = _iff(PARTS) + b"\x01" * 9
+    ksy = _ksy(partial)
+    assert "repeat-expr: 3" in ksy and "after_chunks" in ksy
+
+
+def test_kaitai_cli(tmp_path, capsys):
+    f = tmp_path / "x.bin"
+    f.write_bytes(_iff(PARTS) + b"\x01" * 9)
+    assert main(["chunks", str(f), "--format", "kaitai"]) == 0
+    out, err = capsys.readouterr()
+    assert out.startswith("# Skeleton") and "id: x\n" in out
+    assert "chain ends early" in err          # stdout stays a clean .ksy
+    f.write_bytes(bytes(64))
+    assert main(["chunks", str(f), "--format", "kaitai"]) == 1
+    assert capsys.readouterr().out == ""

@@ -15,7 +15,7 @@ shipped them, and never moved. Details of shipped work are in [CHANGELOG.md](CHA
         where a colour maps back to exact bytes (`gray`, `raw-rgb`); other modes can only pick a region.
   - [ ] Experiments: a numbered set of variants with a log, or halving a region to find the byte that matters.
   - [ ] Warn when an edit breaks a checksum or lands inside a compressed stream; offer to repair it.
-- [ ] `chunks --format kaitai`: turn a walked chunk tree into a `.ksy` skeleton.
+- [x] `chunks --format kaitai`: turn a walked chunk tree into a `.ksy` skeleton. (next release)
 - [x] Chunk-aware `diff`: compare two files chunk by chunk, so an inserted chunk shows as one addition: `diff --chunks` (0.9.0)
 
 ## Regions and structure

@@ -458,6 +458,38 @@ early is information too: something other than a chunk starts there. When a
 lone container's insides don't parse all the way, `chunks` says how many of
 its children it found and why they stopped.
 
+`--format kaitai` writes the walk as a [Kaitai Struct](https://kaitai.io)
+skeleton, so you can start naming fields instead of describing the container:
+
+```sh
+vizbin chunks Ping.aiff --format kaitai > aiff.ksy
+#   ...
+#   form_body:
+#     doc: 'FORM: 1 chunk, first at 0x0; 432484 bytes'
+#     seq:
+#       - id: form
+#         size: 4
+#         type: str
+#         encoding: ASCII
+#         doc: 'AIFF'
+#       - id: chunks
+#         type: chunk
+#         repeat: eos
+#   comm_body:
+#     doc: 'COMM: 1 chunk, first at 0xc; 18 bytes'
+#     seq:
+#       - id: data
+#         size-eos: true
+#   ...
+```
+
+The header, padding, trailer and nesting are written out in full. Each tag gets
+its own type, which is raw bytes until you replace `data` with real fields. A tag
+that holds chunks in one place and something else in another is left as bytes, and
+its `doc` says so. Start from the busiest file you have: the skeleton only names
+tags it has seen, and a comment says when a file can't show whether chunks are
+padded.
+
 ### inflate (where are the compressed streams?)
 
 Given only a file, `inflate` searches all of it for deflate streams, with or

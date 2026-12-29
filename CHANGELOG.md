@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **`chunks --format kaitai`** -- writes the walked chunk tree as a Kaitai Struct `.ksy`
+  skeleton: the container described in full, and one type per tag, ready to be filled in.
+  It looks inside chunks at any depth unless `--depth` says otherwise.
+
 ## [0.9.1] - 2026-12-29
 
 No code changes.
